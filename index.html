@@ -227,11 +227,14 @@ const storageKey='fatcat-leave-front-v02'; // 延續舊版裝置設定
 let settings={};try{settings=JSON.parse(localStorage.getItem(storageKey)||'{}')}catch{}
 let availableNames=[];
 let dashboard=null;
+let officialDashboard=null;
+const previewByMonth=new Map();
 let serverMonth=null;
 let pendingRequest=0;
 const monthKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
 const hasCalendar=()=>!!(dashboard && dashboard.year===year && dashboard.month===month && Array.isArray(dashboard.calendar));
 const currentDays=()=>hasCalendar()?dashboard.calendar:[];
+const isPreview=()=>hasCalendar()&&dashboard.preview===true;
 
 function displayName(){$('hello').textContent=(settings.nick||'肥貓')+'同仁，您好！';}
 function setStatus(message,kind=''){
@@ -239,8 +242,9 @@ function setStatus(message,kind=''){
   $('syncState').className = 'syncState'+(kind?' '+kind:'')+(loading?' loading':'');
   $('syncState').textContent=message;
 }
-async function api(action,name){
+async function api(action,name,requestedYear,requestedMonth){
   const params=new URLSearchParams({action});if(name) params.set('name',name);
+  if(action==='previewMonth'){params.set('year',requestedYear);params.set('month',requestedMonth);}
   const res=await fetch('/api?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store'});
   let data;try{data=await res.json();}catch{throw new Error('伺服器未回傳正確的 JSON');}
   if(!res.ok||!data.success)throw new Error(data.error||'讀取失敗');
@@ -271,22 +275,23 @@ function render(){
   const day=lookup.get(selected);
   $('dayDetail').textContent=day?`${selected}｜${SYMBOL[day.status]||day.status}`:
     !cleanName()?'請先在「設定」選擇正式姓名，才能讀取你的班表。':
-    serverMonth&&serverMonth!==monthKey(year,month)?`${selected}｜大表目前提供 ${serverMonth.replace('-',' 年 ')} 月，這個月份尚未開放獨立查詢。`:
+    serverMonth&&serverMonth!==monthKey(year,month)?`${selected}｜正在讀取非正式月份（未核對）…`:
     `${selected}｜尚未取得此月份資料`;
+  if(isPreview()) $('dayDetail').textContent+='｜跨月份預覽，尚未核對';
   renderQueue();
 }
 function navigate(delta){
   const d=new Date(year,month-1+delta,1);year=d.getFullYear();month=d.getMonth()+1;
   if(year===todayYear&&month===todayMonth)preferredDay=todayDay;
   selected=dateKey(year,month,Math.min(preferredDay,new Date(year,month,0).getDate()));
-  render();updateMonthStatus();
+  render();loadVisibleMonth();
 }
 function updateMonthStatus(){
   if(!cleanName()){setStatus('請到「設定」選擇正式姓名，開始讀取個人班表。');return;}
-  if(!dashboard){setStatus('正在讀取正式班表…');return;}
-  if(!hasCalendar()){
-    setStatus(`目前後台大表顯示 ${dashboard.year} 年 ${dashboard.month} 月；其他月份的獨立查詢仍在開發中。`);
-  }else setStatus('');
+  if(!dashboard){setStatus('正在讀取月份班表…');return;}
+  if(!hasCalendar()){setStatus('這個月份的班表尚未載入。');return;}
+  if(isPreview())setStatus(`${year} 年 ${month} 月為未核對預覽；不可依此確認請假名額。`,'warning');
+  else setStatus('');
 }
 function personBox(person,label,me=false){
   const el=document.createElement('div');el.className='person'+(me?' me':'');
@@ -296,7 +301,7 @@ function personBox(person,label,me=false){
   return el;
 }
 function renderQueue(){
-  const q=hasCalendar()&&dashboard&&dashboard.queue?dashboard.queue:null;
+  const q=hasCalendar()&&!isPreview()&&dashboard&&dashboard.queue?dashboard.queue:null;
   document.querySelectorAll('.queueHighlight b').forEach(e=>e.textContent=q?.self?'第 '+q.self.position+' 順位':'尚未載入');
   document.querySelectorAll('.queueRow').forEach(el=>{
     el.replaceChildren();if(!q?.self)return;
@@ -318,19 +323,42 @@ async function loadOptions(){
   if(!cleanName())setStatus('第一次使用請點「設定」，選擇自己的正式姓名。');
   else await loadDashboard();
 }
+async function loadVisibleMonth(){
+  const name=cleanName(),req=++pendingRequest;
+  if(!name){dashboard=null;render();updateMonthStatus();return;}
+  const requestedYear=year,requestedMonth=month;
+  const isOfficial=!!officialDashboard&&officialDashboard.year===year&&officialDashboard.month===month;
+  if(isOfficial){dashboard=officialDashboard;render();updateMonthStatus();return;}
+  const key=monthKey(year,month);
+  const cached=previewByMonth.get(key);
+  if(cached&&cached.name===name){dashboard=cached;render();updateMonthStatus();return;}
+  dashboard=null;render();setStatus('正在取得 '+requestedYear+' 年 '+requestedMonth+' 月的獨立班表預覽…');
+  try{
+    const data=await api('previewMonth',name,requestedYear,requestedMonth);
+    if(req!==pendingRequest)return;
+    if(data.year!==requestedYear||data.month!==requestedMonth||!Array.isArray(data.calendar)||data.verified!==false||data.preview!==true)throw new Error('預覽資料格式異常');
+    // 避免無意間把未認證名額開放：前端再次強制禁用請假。
+    data.calendar=data.calendar.map(x=>({...x,available:null,capacityLabel:'未核對',canRequestLeave:false}));
+    previewByMonth.set(key,data);dashboard=data;render();updateMonthStatus();
+  }catch(err){
+    if(req!==pendingRequest)return;
+    dashboard=null;render();setStatus('無法取得跨月份預覽：'+err.message,'error');
+  }
+}
 async function loadDashboard(){
   const name=cleanName(),req=++pendingRequest;
-  if(!name){dashboard=null;serverMonth=null;render();updateMonthStatus();return;}
+  if(!name){dashboard=null;officialDashboard=null;render();updateMonthStatus();return;}
   setStatus('正在同步 '+name+' 的正式班表…');
   try{
     const data=await api('dashboard',name);
     if(req!==pendingRequest)return;
     if(!Number.isInteger(data.year)||!Number.isInteger(data.month)||!Array.isArray(data.calendar))throw new Error('月曆資料格式不正確');
-    dashboard=data;serverMonth=monthKey(data.year,data.month);
-    render();updateMonthStatus();
+    officialDashboard=data;serverMonth=monthKey(data.year,data.month);
+    // 若使用者選擇的月份不同於正式大表，自動查詢預覽。
+    await loadVisibleMonth();
   }catch(err){
     if(req!==pendingRequest)return;
-    dashboard=null;render();setStatus('無法讀取班表：'+err.message,'error');
+    dashboard=null;officialDashboard=null;render();setStatus('無法讀取班表：'+err.message,'error');
   }
 }
 function modal(title,html,onSave){
@@ -348,7 +376,7 @@ function showSettings(){
     const previous=cleanName();
     settings={...settings,name:value,nick:$('nickname').value.trim(),email:$('email').value.trim()};
     localStorage.setItem(storageKey,JSON.stringify(settings));displayName();
-    if(previous!==value){dashboard=null;render();loadDashboard();}
+    if(previous!==value){dashboard=null;officialDashboard=null;previewByMonth.clear();render();loadDashboard();}
   });
   if(availableNames.length){
     const select=$('fullname');select.replaceChildren();
@@ -363,11 +391,11 @@ document.addEventListener('click',e=>{
   if(e.target.id==='showGuide')showGuide();
   const b=e.target.closest('[data-action]');if(!b)return;
   if(b.dataset.action==='請假'){
-    const days=currentDays().filter(d=>d.canRequestLeave);
-    const html=days.length?'<p>目前可申請日期與名額：</p><ul>'+days.map(d=>'<li>'+d.date+'｜'+(d.capacityLabel||'剩'+d.available+'格')+'</li>').join('')+'</ul>':'<p>目前選擇的月份尚無可確認的請假日期。</p>';
+    const days=isPreview()?[]:currentDays().filter(d=>d.canRequestLeave);
+    const html=isPreview()?'<p>本月份是未核對的班表預覽，無法提供請假名額或申請。</p>':days.length?'<p>目前可申請日期與名額：</p><ul>'+days.map(d=>'<li>'+d.date+'｜'+(d.capacityLabel||'剩'+d.available+'格')+'</li>').join('')+'</ul>':'<p>目前選擇的月份尚無可確認的請假日期。</p>';
     modal('我要請假',html+'<p class="subtle">目前尚未開放網站提交，請先使用原 Google 表單。</p>');
   }else{
-    modal('我要調假','<p>目前調假僅可透過原 Google 表單辦理，網站提交功能尚未啟用。</p>');
+    modal('我要調假','<p>目前調假僅可透過原 Google 表單辦理，網站提交功能尚未啟用。</p>'+ (isPreview()?'<p>這個月份尚未核對，不能作為調假判斷依據。</p>':''));
   }
 });
 function showGuide(){
