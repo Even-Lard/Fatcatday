@@ -1,4 +1,4 @@
-// Cloudflare Pages Function: GET /api?action=options|dashboard|calendar|queue&name=...
+// Cloudflare Pages Function: GET /api?action=options|dashboard|calendar|queue|previewMonth&name=...
 // 此 API 僅代理唯讀 Google Apps Script；不接受寫入或提交請假。
 const GOOGLE_API = 'https://script.google.com/macros/s/AKfycbxilmJYAg0R5f6OaSHGpuIHSlxZq4V6LoxjD8e85JI6j8I6ByhFWP_ulZevi4tjZsWXWw/exec';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -7,10 +7,16 @@ export async function onRequestGet({request}){
   const url=new URL(request.url);
   const action=url.searchParams.get('action')||'options';
   const name=(url.searchParams.get('name')||'').trim();
-  if(!['options','calendar','queue','dashboard'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
+  if(!['options','calendar','queue','dashboard','previewMonth'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
   if(action!=='options'&&(!name||name.length>50))return reply({success:false,error:'請提供正式姓名'},400);
   const upstream=new URL(GOOGLE_API);upstream.searchParams.set('action',action);
   if(action!=='options')upstream.searchParams.set('name',name);
+  if(action==='previewMonth'){
+    const year=Number(url.searchParams.get('year')),month=Number(url.searchParams.get('month'));
+    if(!Number.isInteger(year)||year<2024||year>2035||!Number.isInteger(month)||month<1||month>12)
+      return reply({success:false,error:'查詢年月格式不正確'},400);
+    upstream.searchParams.set('year',String(year));upstream.searchParams.set('month',String(month));
+  }
   try{
     const response=await fetch(upstream.toString(),{redirect:'follow',headers:{Accept:'application/json'},cf:{cacheTtl:0}});
     if(!response.ok)return reply({success:false,error:'Google 資料服務暫時無法連線（'+response.status+'）'},502);
