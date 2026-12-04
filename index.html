@@ -139,6 +139,18 @@ a{text-decoration:none}
 .safariHelpPointer .arrow path{fill:none;stroke:#244a9d;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
 @keyframes pointDown{to{transform:translateY(3px)}}
 @media(min-width:861px){.safariHelpPointer{left:calc(50% - 260px)}}
+/* V0.9.5：異動提示只在有尚未閱讀的異動時出現 */
+.changePanel{background:#fff;border:1px solid var(--stroke);border-radius:18px;padding:13px 15px;margin-bottom:14px;box-shadow:0 5px 16px #203f780c}
+.changePanel[hidden]{display:none!important}
+.changeTop{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.changeTop strong{font-size:14px}.changeTabs{display:flex;gap:5px}
+.changeTabs button{border:0;background:#f0f4fb;color:#5b6d8b;padding:7px 11px;border-radius:9px;font-size:12px;font-weight:650}
+.changeTabs button.active{background:#dfeaff;color:#3156a4}
+.changeList{margin-top:8px}.changeItem{display:flex;align-items:flex-start;gap:10px;border-top:1px solid #edf1f7;padding:10px 0;font-size:12px}
+.changeItem .teamPill{background:#edf2fc;color:#355a9b;border-radius:7px;padding:3px 6px;font-weight:700;white-space:nowrap}
+.changeItem .changeMain{flex:1;min-width:0}.changeItem b{font-size:13px}.changeItem small{display:block;color:#8190a6;margin-top:3px;font-size:11px}
+.changeDismiss{border:0;background:transparent;color:#6f809e;padding:6px;font-size:12px}
+.changeEmpty{font-size:12px;color:#74849a;padding:9px 0}
 </style>
 </head>
 <body>
@@ -155,6 +167,18 @@ a{text-decoration:none}
 
 <main class="wrap">
   <div id="syncState" class="syncState" role="status" aria-live="polite">正在連線至正式班表…</div>
+  <section id="changePanel" class="changePanel" hidden aria-label="近期請假異動">
+    <div class="changeTop">
+      <strong>🔔 近期班表異動 <small style="color:#8392a8;font-weight:400">本月＋下月</small></strong>
+      <div class="changeTabs" id="changeTabs" role="group" aria-label="異動班別">
+        <button type="button" data-team="A">A 班</button>
+        <button type="button" data-team="B">B 班</button>
+        <button type="button" data-team="all">全部</button>
+      </div>
+      <button type="button" id="dismissChanges" class="changeDismiss">已閱讀</button>
+    </div>
+    <div id="changeList" class="changeList" aria-live="polite"></div>
+  </section>
   <div class="layout">
     <section class="panel">
       <div class="heading">
@@ -229,7 +253,52 @@ let availableNames=[];
 let dashboard=null;
 let officialDashboard=null;
 const previewByMonth=new Map();
-const previewCacheLifetime=30000; // 僅保留30秒內的相同月份預覽，避免切回舊資料
+const previewCacheLifetime=180000; // 相同月份快取3分鐘，逾時重新讀取快照
+let updateEvents=[],changeTeam='all';
+const seenKey='fatcat-updates-seen-v095';
+const getSeen=()=>{try{return JSON.parse(localStorage.getItem(seenKey)||'[]')}catch{return []}};
+function renderChanges(){
+  const seen=new Set(getSeen());
+  const pending=updateEvents.filter(e=>!seen.has(e.id));
+  const panel=$('changePanel');
+  panel.hidden=!pending.length;
+  if(!pending.length)return;
+  document.querySelectorAll('#changeTabs button').forEach(b=>b.classList.toggle('active',b.dataset.team===changeTeam));
+  const events=pending.filter(e=>changeTeam==='all'||e.team===changeTeam).slice(0,5);
+  const list=$('changeList');list.replaceChildren();
+  if(!events.length){const p=document.createElement('div');p.className='changeEmpty';p.textContent='這個班別目前沒有尚未閱讀的異動。';list.append(p);return;}
+  events.forEach(e=>{
+    const row=document.createElement('div');row.className='changeItem';
+    const pill=document.createElement('span');pill.className='teamPill';pill.textContent=e.team?e.team+' 班':'班別未明';row.append(pill);
+    const content=document.createElement('div');content.className='changeMain';
+    const title=document.createElement('b');
+    const before=SYMBOL[e.before]||e.before||'上班',after=SYMBOL[e.after]||e.after||'上班';
+    title.textContent=e.name+'｜'+before+' → '+after;content.append(title);
+    const date=document.createElement('small');date.textContent='班表日期：'+e.date;content.append(date);
+    const time=document.createElement('small');
+    const d=new Date(e.detectedAt);
+    time.textContent='系統偵測：'+(Number.isFinite(d.getTime())?d.toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'時間未知');
+    content.append(time);row.append(content);list.append(row);
+  });
+}
+async function loadChanges(){
+  if(!cleanName())return;
+  try{
+    const data=await api('updates',cleanName());
+    updateEvents=Array.isArray(data.events)?data.events:[];
+    if(!sessionStorage.getItem('fatcat-team-chosen-v095'))changeTeam=data.viewerTeam||'all';
+    renderChanges();
+  }catch(err){console.warn('近期班表異動讀取失敗：',err.message)}
+}
+document.querySelectorAll('#changeTabs button').forEach(b=>b.onclick=()=>{
+  changeTeam=b.dataset.team;sessionStorage.setItem('fatcat-team-chosen-v095','1');renderChanges();
+});
+$('dismissChanges').onclick=()=>{
+  const seen=new Set(getSeen());
+  updateEvents.filter(e=>changeTeam==='all'||e.team===changeTeam).forEach(e=>seen.add(e.id));
+  localStorage.setItem(seenKey,JSON.stringify([...seen].slice(-2000)));renderChanges();
+};
+
 let serverMonth=null;
 let pendingRequest=0;
 const monthKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
@@ -306,7 +375,7 @@ function personBox(person,label,me=false){
   return el;
 }
 function renderQueue(){
-  const q=hasCalendar()&&!isPreview()&&dashboard&&dashboard.queue?dashboard.queue:null;
+  const q=hasCalendar()&&dashboard&&dashboard.queue?dashboard.queue:null;
   document.querySelectorAll('.queueHighlight b').forEach(e=>e.textContent=q?.self?'第 '+q.self.position+' 順位':'尚未載入');
   document.querySelectorAll('.queueRow').forEach(el=>{
     el.replaceChildren();if(!q?.self)return;
@@ -326,7 +395,7 @@ async function loadOptions(){
     return;
   }
   if(!cleanName())setStatus('第一次使用請點「設定」，選擇自己的正式姓名。');
-  else await loadDashboard();
+  else {await loadDashboard();loadChanges();}
 }
 async function loadVisibleMonth(){
   const name=cleanName(),req=++pendingRequest;
@@ -381,7 +450,7 @@ function showSettings(){
     const previous=cleanName();
     settings={...settings,name:value,nick:$('nickname').value.trim(),email:$('email').value.trim()};
     localStorage.setItem(storageKey,JSON.stringify(settings));displayName();
-    if(previous!==value){dashboard=null;officialDashboard=null;previewByMonth.clear();render();loadDashboard();}
+    if(previous!==value){dashboard=null;officialDashboard=null;previewByMonth.clear();render();loadDashboard();loadChanges();}
   });
   if(availableNames.length){
     const select=$('fullname');select.replaceChildren();
