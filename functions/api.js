@@ -1,4 +1,4 @@
-// Cloudflare Pages Function: GET /api?action=options|dashboard|calendar|queue|previewMonth&name=...
+// Cloudflare Pages Function: GET /api?action=options|dashboard|calendar|queue|previewMonth|updates&name=...
 // 此 API 僅代理唯讀 Google Apps Script；不接受寫入或提交請假。
 const GOOGLE_API = 'https://script.google.com/macros/s/AKfycbxilmJYAg0R5f6OaSHGpuIHSlxZq4V6LoxjD8e85JI6j8I6ByhFWP_ulZevi4tjZsWXWw/exec';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -7,7 +7,8 @@ export async function onRequestGet({request}){
   const url=new URL(request.url);
   const action=url.searchParams.get('action')||'options';
   const name=(url.searchParams.get('name')||'').trim();
-  if(!['options','calendar','queue','dashboard','previewMonth'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
+  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'0.9.5',supports:['options','calendar','queue','dashboard','previewMonth','updates']});
+  if(!['options','calendar','queue','dashboard','previewMonth','updates'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
   if(action!=='options'&&(!name||name.length>50))return reply({success:false,error:'請提供正式姓名'},400);
   const upstream=new URL(GOOGLE_API);upstream.searchParams.set('action',action);
   if(action!=='options')upstream.searchParams.set('name',name);
