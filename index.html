@@ -151,6 +151,20 @@ a{text-decoration:none}
 .changeItem .changeMain{flex:1;min-width:0}.changeItem b{font-size:13px}.changeItem small{display:block;color:#8190a6;margin-top:3px;font-size:11px}
 .changeDismiss{border:0;background:transparent;color:#6f809e;padding:6px;font-size:12px}
 .changeEmpty{font-size:12px;color:#74849a;padding:9px 0}
+/* V0.9.6b：通知預設只顯示一則；其他四則點擊展開 */
+.changeExpand{display:block;width:100%;padding:8px;border:1px solid #e2e9f5;background:#f7f9fd;color:#375a99;border-radius:10px;font-weight:650;font-size:12px;cursor:pointer}
+.changeExpand[hidden],.changeToast[hidden]{display:none!important}
+.changeToast{position:fixed;top:calc(70px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(92vw,430px);z-index:100;border:1px solid #bed4f5;border-radius:14px;padding:13px 15px;box-shadow:0 9px 30px #1d3b6b33;background:#f1f6ff;color:#254d90;font-weight:700;text-align:left;cursor:pointer;font-size:13px}
+/* V0.9.6：僅在點選「我要請假」後查看格數，平時月曆保持乾淨。 */
+.capacityGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.capacityItem{border:1px solid #e5eaf3;border-radius:10px;padding:8px 3px;display:flex;flex-direction:column;gap:2px;text-align:center;background:#f7f8fc}
+.capacityItem.eligible{background:#edf8f3;border-color:#c8e8d9}
+.capacityItem strong{font-size:12px}.capacityItem span,.capacityItem small{font-size:11px;color:#65758a}
+.capacityItem.eligible small{color:#16815f;font-weight:700}
+.capacityContext{font-weight:700;font-size:14px;color:#385992}
+.capacityWarning{color:#a24b39;background:#fff3ec;padding:8px;border-radius:8px}
+.capacityLoading{display:flex;gap:8px;align-items:center}
+.capacityLoading::before{content:"";display:block;width:15px;height:15px;border-radius:50%;border:2px solid #d0ddf7;border-top-color:#416ac5;animation:fatcatSpin .7s linear infinite}
 </style>
 </head>
 <body>
@@ -178,7 +192,9 @@ a{text-decoration:none}
       <button type="button" id="dismissChanges" class="changeDismiss">已閱讀</button>
     </div>
     <div id="changeList" class="changeList" aria-live="polite"></div>
+    <button type="button" id="changeExpand" class="changeExpand" hidden>展開其他通知</button>
   </section>
+  <button id="changeToast" class="changeToast" type="button" hidden aria-live="polite"></button>
   <div class="layout">
     <section class="panel">
       <div class="heading">
@@ -255,7 +271,27 @@ let officialDashboard=null;
 const previewByMonth=new Map();
 const previewCacheLifetime=180000; // 相同月份快取3分鐘，逾時重新讀取快照
 let updateEvents=[],changeTeam='all';
+let changeRequestActive=false,lastChangeCheck=0;
+const updatePollInterval=30000;
 const seenKey='fatcat-updates-seen-v095';
+let changeExpanded=false,changeFirstFetch=true,changeAlertTimer=null;
+const monthShift=(y,m,offset)=>{const d=new Date(y,m-1+offset,1);return {year:d.getFullYear(),month:d.getMonth()+1}};
+const isRequestMonth=(y,m)=> (y===todayYear&&m===todayMonth)||(()=>{const n=monthShift(todayYear,todayMonth,1);return y===n.year&&m===n.month})();
+function offerNewChangeNotice(events){
+  // 初次載入不彈提示；僅偵測已開啟網頁期間新出現的異動。
+  if(changeFirstFetch){changeFirstFetch=false;return;}
+  const lastIds=new Set(window.__fatcatChangeIDs||[]);
+  const added=events.filter(e=>e.id&&!lastIds.has(e.id));
+  if(!added.length)return;
+  const inTeam=added.filter(e=>changeTeam==='all'||e.team===changeTeam);
+  if(!inTeam.length)return;
+  const t=$('changeToast');
+  t.textContent=`🔔 ${inTeam.length} 筆新的班表異動，點通知區查看`;
+  t.hidden=false;
+  clearTimeout(changeAlertTimer);
+  changeAlertTimer=setTimeout(()=>{t.hidden=true},6500);
+}
+
 const getSeen=()=>{try{return JSON.parse(localStorage.getItem(seenKey)||'[]')}catch{return []}};
 function renderChanges(){
   const seen=new Set(getSeen());
@@ -266,8 +302,10 @@ function renderChanges(){
   document.querySelectorAll('#changeTabs button').forEach(b=>b.classList.toggle('active',b.dataset.team===changeTeam));
   const events=pending.filter(e=>changeTeam==='all'||e.team===changeTeam).slice(0,5);
   const list=$('changeList');list.replaceChildren();
-  if(!events.length){const p=document.createElement('div');p.className='changeEmpty';p.textContent='這個班別目前沒有尚未閱讀的異動。';list.append(p);return;}
-  events.forEach(e=>{
+  if(!events.length){$('changeExpand').hidden=true;const p=document.createElement('div');p.className='changeEmpty';p.textContent='這個班別目前沒有尚未閱讀的異動。';list.append(p);return;}
+  $('changeExpand').hidden=events.length<=1;
+  $('changeExpand').textContent=changeExpanded?'收合通知':`展開其他 ${events.length-1} 筆`;
+  events.slice(0,changeExpanded?5:1).forEach(e=>{
     const row=document.createElement('div');row.className='changeItem';
     const pill=document.createElement('span');pill.className='teamPill';pill.textContent=e.team?e.team+' 班':'班別未明';row.append(pill);
     const content=document.createElement('div');content.className='changeMain';
@@ -282,14 +320,33 @@ function renderChanges(){
   });
 }
 async function loadChanges(){
-  if(!cleanName())return;
+  if(!cleanName()||changeRequestActive||document.hidden)return;
+  changeRequestActive=true;lastChangeCheck=Date.now();
   try{
     const data=await api('updates',cleanName());
-    updateEvents=Array.isArray(data.events)?data.events:[];
+    const incoming=Array.isArray(data.events)?data.events:[];
     if(!sessionStorage.getItem('fatcat-team-chosen-v095'))changeTeam=data.viewerTeam||'all';
+    offerNewChangeNotice(incoming);
+    window.__fatcatChangeIDs=incoming.map(e=>e.id);
+    updateEvents=incoming;
     renderChanges();
   }catch(err){console.warn('近期班表異動讀取失敗：',err.message)}
+  finally{changeRequestActive=false;}
 }
+// 通知獨立輪詢，不因其他同仁的變動重畫個人月曆。
+// 使用遞迴 setTimeout 而非重疊 setInterval，並在背景分頁停止請求。
+function scheduleChangePoll(){
+  setTimeout(async()=>{
+    if(!document.hidden&&Date.now()-lastChangeCheck>=updatePollInterval)await loadChanges();
+    scheduleChangePoll();
+  },updatePollInterval);
+}
+scheduleChangePoll();
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&Date.now()-lastChangeCheck>=updatePollInterval)loadChanges();
+});
+$('changeExpand').onclick=()=>{changeExpanded=!changeExpanded;renderChanges()};
+$('changeToast').onclick=()=>{changeExpanded=true;$('changeToast').hidden=true;renderChanges();$('changePanel').scrollIntoView({behavior:'smooth',block:'start'})};
 document.querySelectorAll('#changeTabs button').forEach(b=>b.onclick=()=>{
   changeTeam=b.dataset.team;sessionStorage.setItem('fatcat-team-chosen-v095','1');renderChanges();
 });
@@ -299,6 +356,7 @@ $('dismissChanges').onclick=()=>{
   localStorage.setItem(seenKey,JSON.stringify([...seen].slice(-2000)));renderChanges();
 };
 
+let capacityRequestTicket=0;
 let serverMonth=null;
 let pendingRequest=0;
 const monthKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
@@ -314,7 +372,7 @@ function setStatus(message,kind=''){
 }
 async function api(action,name,requestedYear,requestedMonth){
   const params=new URLSearchParams({action});if(name) params.set('name',name);
-  if(action==='previewMonth'){params.set('year',requestedYear);params.set('month',requestedMonth);}
+  if(action==='previewMonth'||action==='leaveCapacity'){params.set('year',requestedYear);params.set('month',requestedMonth);}
   const res=await fetch('/api?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store'});
   let data;try{data=await res.json();}catch{throw new Error('伺服器未回傳正確的 JSON');}
   if(!res.ok||!data.success)throw new Error(data.error||'讀取失敗');
@@ -436,12 +494,13 @@ async function loadDashboard(){
   }
 }
 function modal(title,html,onSave){
+  capacityRequestTicket++;
   if(!title.includes('加到桌面'))$('safariHelpPointer').classList.remove('show');
   $('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('overlay').classList.add('open');
-  $('save').onclick=()=>{if(onSave&&onSave()===false)return;$('overlay').classList.remove('open');$('safariHelpPointer').classList.remove('show')};
+  $('save').onclick=()=>{capacityRequestTicket++;if(onSave&&onSave()===false)return;$('overlay').classList.remove('open');$('safariHelpPointer').classList.remove('show')};
 }
-$('cancel').onclick=()=>{$('overlay').classList.remove('open');$('safariHelpPointer').classList.remove('show')};
-$('overlay').addEventListener('click',e=>{if(e.target===$('overlay')){$('overlay').classList.remove('open');$('safariHelpPointer').classList.remove('show')}});
+$('cancel').onclick=()=>{capacityRequestTicket++;$('overlay').classList.remove('open');$('safariHelpPointer').classList.remove('show')};
+$('overlay').addEventListener('click',e=>{if(e.target===$('overlay')){capacityRequestTicket++;$('overlay').classList.remove('open');$('safariHelpPointer').classList.remove('show')}});
 function showSettings(){
   const initial=availableNames.length?'<select id="fullname" aria-label="正式姓名" required></select>':'<select id="fullname" disabled><option>名單連線中／暫時無法讀取</option></select>';
   modal('個人設定',`<label for="fullname">正式姓名（依 Google 表單名單）</label>${initial}<label for="nickname">暱稱</label><input id="nickname" placeholder="肥貓"><label for="email">電子信箱</label><input id="email" type="email" placeholder="example@email.com"><p><button id="showGuide" type="button">再次查看桌面安裝教學</button></p>`,()=>{
@@ -450,7 +509,7 @@ function showSettings(){
     const previous=cleanName();
     settings={...settings,name:value,nick:$('nickname').value.trim(),email:$('email').value.trim()};
     localStorage.setItem(storageKey,JSON.stringify(settings));displayName();
-    if(previous!==value){dashboard=null;officialDashboard=null;previewByMonth.clear();render();loadDashboard();loadChanges();}
+    if(previous!==value){dashboard=null;officialDashboard=null;previewByMonth.clear();sessionStorage.removeItem('fatcat-team-chosen-v095');updateEvents=[];changeFirstFetch=true;window.__fatcatChangeIDs=[];renderChanges();render();loadDashboard();loadChanges();}
   });
   if(availableNames.length){
     const select=$('fullname');select.replaceChildren();
@@ -465,9 +524,41 @@ document.addEventListener('click',e=>{
   if(e.target.id==='showGuide')showGuide();
   const b=e.target.closest('[data-action]');if(!b)return;
   if(b.dataset.action==='請假'){
-    const days=isPreview()?[]:currentDays().filter(d=>d.canRequestLeave);
-    const html=isPreview()?'<p>本月份是未核對的班表預覽，無法提供請假名額或申請。</p>':days.length?'<p>目前可申請日期與名額：</p><ul>'+days.map(d=>'<li>'+d.date+'｜'+(d.capacityLabel||'剩'+d.available+'格')+'</li>').join('')+'</ul>':'<p>目前選擇的月份尚無可確認的請假日期。</p>';
-    modal('我要請假',html+'<p class="subtle">目前尚未開放網站提交，請先使用原 Google 表單。</p>');
+    // 強制最新請求：不使用預覽 3 分鐘快取，不能讓快照名額冒稱正式。
+    const name=cleanName();
+    if(!name){modal('我要請假','<p>請先到設定選擇正式姓名。</p>');return;}
+    // 查詢月份不限於正式大表所選月份；實際可申請的日期以現實本月＋下月為主。
+    // 若目前在歷史或更遠的月份，直接導向下個月的請假查詢。
+    if(!isRequestMonth(year,month)){
+      const target=monthShift(todayYear,todayMonth,1);
+      year=target.year;month=target.month;
+      selected=dateKey(year,month,Math.min(preferredDay,new Date(year,month,0).getDate()));
+      loadVisibleMonth();
+    }
+    const requestedYear=year,requestedMonth=month;
+    modal('我要請假','<p class="capacityLoading">正在檢查 '+requestedYear+' 年 '+requestedMonth+' 月的請假名額…</p><p class="subtle">目前可查本月與下月；這次不使用瀏覽器快取。</p>');
+    // modal() 使用者關閉後不可再回填到其他對話；避免晚到的 API 改寫其他畫面。
+    const ticket=++capacityRequestTicket;
+    api('leaveCapacity',name,requestedYear,requestedMonth).then(data=>{
+      if(ticket!==capacityRequestTicket||!$('overlay').classList.contains('open')||$('modalTitle').textContent!=='我要請假')return;
+      const container=$('modalBody');container.replaceChildren();
+      const head=document.createElement('p');head.className='capacityContext';
+      head.textContent=data.verified?'正式大表即時名額（僅供核對）':'獨立工作簿試算名額（尚未與正式大表核對）';container.append(head);
+      const message=document.createElement('p');message.className='subtle';message.textContent=data.warning||'';container.append(message);
+      if(data.stale){const stale=document.createElement('p');stale.className='capacityWarning';stale.textContent='這份快照已逾時，試算名額可能不是最新資料。';container.append(stale);}
+      const rows=document.createElement('div');rows.className='capacityGrid';
+      (data.days||[]).forEach(day=>{
+        const button=document.createElement('div');button.className='capacityItem'+(day.eligible?' eligible':'');
+        const date=document.createElement('strong');date.textContent=day.date.slice(8)+' 日';
+        const label=document.createElement('span');label.textContent=SYMBOL[day.status]||day.status;
+        const quota=document.createElement('small');quota.textContent=day.capacityLabel||'無資料';
+        button.append(date,label,quota);button.title=day.reason||'';rows.append(button);
+      });container.append(rows);
+      const foot=document.createElement('p');foot.className='subtle';foot.textContent='目前先核對本月／下月格數與資格。網站尚未開放送出；正式申請請使用原 Google 表單。';container.append(foot);
+    }).catch(err=>{
+      if(ticket!==capacityRequestTicket||!$('overlay').classList.contains('open')||$('modalTitle').textContent!=='我要請假')return;
+      $('modalBody').textContent='無法取得最新名額：'+err.message+'。請稍後重試，勿依舊快取判斷。';
+    });
   }else{
     modal('我要調假','<p>目前調假僅可透過原 Google 表單辦理，網站提交功能尚未啟用。</p>'+ (isPreview()?'<p>這個月份尚未核對，不能作為調假判斷依據。</p>':''));
   }
