@@ -229,6 +229,7 @@ let availableNames=[];
 let dashboard=null;
 let officialDashboard=null;
 const previewByMonth=new Map();
+const previewCacheLifetime=30000; // 僅保留30秒內的相同月份預覽，避免切回舊資料
 let serverMonth=null;
 let pendingRequest=0;
 const monthKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
@@ -290,7 +291,11 @@ function updateMonthStatus(){
   if(!cleanName()){setStatus('請到「設定」選擇正式姓名，開始讀取個人班表。');return;}
   if(!dashboard){setStatus('正在讀取月份班表…');return;}
   if(!hasCalendar()){setStatus('這個月份的班表尚未載入。');return;}
-  if(isPreview())setStatus(`${year} 年 ${month} 月為未核對預覽；不可依此確認請假名額。`,'warning');
+  if(isPreview()){
+    const snapshotTime=dashboard.snapshotAt ? new Date(dashboard.snapshotAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '未提供';
+    const ageWarning=dashboard.stale ? ' ⚠ 快照逾時，可能不是最新資料。' : '';
+    setStatus(`${year} 年 ${month} 月為未核對預覽｜最後計算：${snapshotTime}。${ageWarning}不可依此確認請假名額。`,'warning');
+  }
   else setStatus('');
 }
 function personBox(person,label,me=false){
@@ -331,7 +336,7 @@ async function loadVisibleMonth(){
   if(isOfficial){dashboard=officialDashboard;render();updateMonthStatus();return;}
   const key=monthKey(year,month);
   const cached=previewByMonth.get(key);
-  if(cached&&cached.name===name){dashboard=cached;render();updateMonthStatus();return;}
+  if(cached&&cached.data.name===name&&Date.now()-cached.at<previewCacheLifetime){dashboard=cached.data;render();updateMonthStatus();return;}
   dashboard=null;render();setStatus('正在取得 '+requestedYear+' 年 '+requestedMonth+' 月的獨立班表預覽…');
   try{
     const data=await api('previewMonth',name,requestedYear,requestedMonth);
@@ -339,7 +344,7 @@ async function loadVisibleMonth(){
     if(data.year!==requestedYear||data.month!==requestedMonth||!Array.isArray(data.calendar)||data.verified!==false||data.preview!==true)throw new Error('預覽資料格式異常');
     // 避免無意間把未認證名額開放：前端再次強制禁用請假。
     data.calendar=data.calendar.map(x=>({...x,available:null,capacityLabel:'未核對',canRequestLeave:false}));
-    previewByMonth.set(key,data);dashboard=data;render();updateMonthStatus();
+    previewByMonth.set(key,{data,at:Date.now()});dashboard=data;render();updateMonthStatus();
   }catch(err){
     if(req!==pendingRequest)return;
     dashboard=null;render();setStatus('無法取得跨月份預覽：'+err.message,'error');
