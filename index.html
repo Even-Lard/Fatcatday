@@ -176,6 +176,7 @@ a{text-decoration:none}
 .modal textarea{width:100%;padding:10px 12px;border:1px solid #dbe3ef;border-radius:12px;resize:vertical;color:var(--ink);font:inherit}
 .modal .formField{display:flex;flex-direction:column;gap:5px;margin:13px 0;color:#4e6080;font-size:13px}
 .modal .formField select,.modal .formField textarea{margin:0}
+.formBackButton{border:0;background:transparent;color:#305db5;font-weight:700;padding:7px 0 13px;cursor:pointer;font-size:14px;text-align:left}
 .formSelection{font-weight:750;font-size:15px;color:#33589c;background:#f3f7ff;border-radius:12px;padding:11px 13px}
 .bigSubmit{display:block;width:100%;background:#3964c3;color:#fff;border:0;border-radius:12px;padding:14px;margin-top:17px;font-size:16px;font-weight:750}
 .bigSubmit:disabled{opacity:.55;cursor:not-allowed}
@@ -547,6 +548,12 @@ function resetDialogControls(){
   $('save').hidden=false;$('save').textContent='完成';
   $('cancel').textContent='關閉';
 }
+// V1.0.1：申請流程可返回，不必重新挑月份；表單失敗時保留原有選擇。
+function modalBack(label,go){
+  const b=document.createElement('button');b.type='button';b.className='formBackButton';
+  b.textContent='← '+label;b.onclick=go;
+  $('modalBody').prepend(b);return b;
+}
 function shortDay(day){return Number(day.date.slice(-2))+' 日'}
 function pickMonth(mode){
   const name=cleanName();
@@ -587,6 +594,7 @@ function openLeaveCapacityMonth(name,requestYear,requestMonth){
   api('leaveCapacity',name,requestYear,requestMonth).then(data=>{
     if(!modalIsActive('我要請假',ticket))return;
     const c=$('modalBody');c.replaceChildren();
+    modalBack('返回選月份',()=>pickMonth('leave'));
     const rows=document.createElement('div');rows.className='capacityGrid';
     (data.days||[]).forEach(day=>{
       const btn=document.createElement('button');btn.type='button';
@@ -604,6 +612,7 @@ function openLeaveCapacityMonth(name,requestYear,requestMonth){
   }).catch(err=>{
     if(!modalIsActive('我要請假',ticket))return;
     $('modalBody').textContent='名額讀取失敗：'+err.message;
+    modalBack('返回選月份',()=>pickMonth('leave'));
   });
 }
 function makeLabeledInput(title,input){
@@ -615,6 +624,8 @@ function showLeaveForm(name,date){
   currentSubmitToken=formToken();
   modal('我要請假','');$('save').hidden=true;
   const c=$('modalBody');
+  const [returnYear,returnMonth]=date.slice(0,7).split('-').map(Number);
+  modalBack('返回選日期',()=>openLeaveCapacityMonth(name,returnYear,returnMonth));
   const head=document.createElement('div');head.className='formSelection';head.textContent=date+' · '+name;c.append(head);
   const select=document.createElement('select');select.id='leaveKind';
   leaveTypes.filter(x=>x!=='調').forEach(type=>select.add(new Option(SYMBOL[type]||type,type)));
@@ -644,7 +655,10 @@ async function submitLeaveOrSwap(payload,button){
       loadDashboard().catch(()=>{});loadChanges().catch(()=>{});
     },delay));
   }catch(e){
-    button.disabled=false;button.textContent='確認送出';
+    button.disabled=false;button.textContent=payload.action==='submitSwap'?'確認調假':'確認請假';
+    if(/提交結果待確認|請先核對請假紀錄|勿重複提交|無法確認提交結果|Google 表單拒絕/.test(e.message)){
+      button.disabled=true;button.textContent='請先確認正式紀錄';
+    }
     const err=$('submitError')||document.createElement('p');err.id='submitError';err.className='capacityWarning';
     err.textContent=e.message;
     button.parentNode.insertBefore(err,button);
