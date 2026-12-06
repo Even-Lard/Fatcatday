@@ -698,18 +698,41 @@ async function submitLeaveOrSwap(payload,button){
   }finally{submitBusy=false;}
 }
 function showGachaSuccess(data){
+  // 成功新增請假、調假，或成功修改有實際異動的假單，都抽七隻肥貓之一。
   const index=Math.floor(Math.random()*7)+1;
-  modal('請假成功！','');$('save').hidden=true;
+  const edited=data.action==='editLeave'||data.action==='editSwap';
+  const kind=data.action==='submitSwap'||data.action==='editSwap'?'調假':'請假';
+  modal(edited?'修改成功！':'請假成功！','');$('save').hidden=true;
   const c=$('modalBody');
   const img=new Image();img.className='gachaCat';img.alt='肥貓抽卡角色';
   img.src='cats/fatcat_'+index+'.png';
   const text=document.createElement('p');text.className='gachaDone';
-  text.textContent=(data.action==='submitSwap'?'調假':'請假')+'已送出｜'+data.date;
-  const note=document.createElement('p');note.className='gachaNote';note.textContent='班表更新中；可從「我的假單」查看與修改';
+  text.textContent=edited?(kind+'修改完成｜'+(data.date||'')):(kind+'已送出｜'+data.date);
+  const note=document.createElement('p');note.className='gachaNote';
+  note.textContent=edited?'修改已寫入，班表同步中':'班表更新中；可從「修改假別／日期」查看';
   c.append(img,text,note);
-
   const close=document.createElement('button');close.type='button';close.className='bigSubmit';close.textContent='完成';
   close.onclick=()=>{$('overlay').classList.remove('open')};c.append(close);
+}
+function afterSuccessfulEdit(data,kind,requestedDate){
+  // 使用後端確認的新日期；不變更正式試算表 E1/L1。
+  const editedDate=data.after?.date||requestedDate;
+  previewByMonth.clear();dashboard=null;officialDashboard=null;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(editedDate)){
+    const [y,m,d]=editedDate.split('-').map(Number);
+    year=y;month=m;preferredDay=d;selected=editedDate;
+    render();loadVisibleMonth().catch(()=>{});
+  }else loadDashboard().catch(()=>{});
+  loadChanges().catch(()=>{});
+  if(data.changed===false){modal('沒有異動','假單內容沒有變更。');return;}
+  showGachaSuccess({action:kind,date:editedDate});
+  // 表單紀錄、公式和快照需要重算，背景延後再刷新目前看到的月份。
+  const expectedName=cleanName();
+  [12000,40000].forEach(delay=>setTimeout(()=>{
+    if(cleanName()!==expectedName)return;
+    previewByMonth.clear();officialDashboard=null;
+    loadVisibleMonth().catch(()=>{});loadChanges().catch(()=>{});
+  },delay));
 }
 // 調假：選自己 O 日，再選同月份對方 O 日；原因必填。
 function openSwapMonth(name,y,m){
@@ -924,9 +947,7 @@ function showCEditForm(record){
           originalDate:record.date,originalType:record.leaveType,date:date.value,leaveType:type.value})});
       const data=await res.json();
       if(!res.ok||!data.success)throw new Error(data.error||'修改失敗');
-      previewByMonth.clear();dashboard=null;officialDashboard=null;
-      modal('修改完成',data.changed===false?'假單內容沒有變更。':'假單已更新，班表同步中。');
-      loadDashboard().catch(()=>{});loadChanges().catch(()=>{});
+      afterSuccessfulEdit(data,'editLeave',date.value);
     }catch(err){
       submit.disabled=false;submit.textContent='儲存修改';
       warning.hidden=false;warning.textContent=err.message;
@@ -954,9 +975,7 @@ function showCEditSwap(record){
           date:date.value,swapDate:other.value,swapName:target.value,reason:reason.value.trim()})});
       const data=await res.json();
       if(!res.ok||!data.success)throw new Error(data.error||'修改失敗');
-      previewByMonth.clear();dashboard=null;officialDashboard=null;
-      modal('修改完成','調假紀錄已更新，班表同步中。');
-      loadDashboard().catch(()=>{});loadChanges().catch(()=>{});
+      afterSuccessfulEdit(data,'editSwap',date.value);
     }catch(err){submit.disabled=false;submit.textContent='儲存修改';
       const e=$('submitError')||document.createElement('p');e.id='submitError';e.className='capacityWarning';e.textContent=err.message;
       submit.parentNode.insertBefore(e,submit);}
