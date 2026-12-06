@@ -672,8 +672,14 @@ function showGachaSuccess(data){
   img.src='cats/fatcat_'+index+'.png';
   const text=document.createElement('p');text.className='gachaDone';
   text.textContent=(data.action==='submitSwap'?'調假':'請假')+'已送出｜'+data.date;
-  const note=document.createElement('p');note.className='gachaNote';note.textContent='班表更新中';
+  const note=document.createElement('p');note.className='gachaNote';note.textContent=data.emailSent?'修改連結已寄到設定的 Email；班表更新中':'班表更新中；請確認 Email 是否寄達';
   c.append(img,text,note);
+  if(data.editUrl){
+    const edit=document.createElement('a');edit.className='bigSubmit';edit.textContent='修改這筆假單';
+    edit.href=data.editUrl;edit.target='_blank';edit.rel='noopener noreferrer';
+    edit.style.cssText='display:block;text-align:center;text-decoration:none;padding:14px;margin-top:12px';
+    c.append(edit);
+  }
   const close=document.createElement('button');close.type='button';close.className='bigSubmit';close.textContent='完成';
   close.onclick=()=>{$('overlay').classList.remove('open')};c.append(close);
 }
