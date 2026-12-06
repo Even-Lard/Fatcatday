@@ -215,6 +215,11 @@ a{text-decoration:none}
 .editDateOption.editDateOriginal{margin-bottom:8px;border-bottom:1px solid #d9e2ee}
 .editDateOption.editDateOriginal{background:#f8f9fc;color:#617084;border:1px dashed #d7deea}
 .editDateOption.editDateOriginal[aria-selected="true"]{background:#e7ecf5;color:#37517a}
+
+/* V1.0.9-C：查看／修改第一層清單分組；已過日期仍可點「修改」。 */
+.myLeavesSection{margin:14px 0 3px;padding:10px 12px;border-radius:10px;background:#e7eefb;color:#31568e;font-size:14px;font-weight:800}
+.myLeavesSection.isPast{background:#fff0e5;color:#995327}
+.myLeavesSection+.cRecord{border-top:0}
 </style>
 </head>
 <body>
@@ -760,17 +765,38 @@ async function openMyLeaves(){
     if($('modalTitle').textContent!=='我的假單'||!$('overlay').classList.contains('open'))return;
     const c=$('modalBody');c.replaceChildren();
     if(!data.records?.length){c.textContent='目前沒有請假紀錄。';return;}
-    for(const record of data.records){
+    // 第一層清單按假單的實際請假日排序，過去日期僅提醒、不禁止修改。
+    const all=[...data.records].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.row)-Number(b.row));
+    const todayKey=dateKey(new Date().getFullYear(),new Date().getMonth()+1,new Date().getDate());
+    const past=all.filter(record=>record.date<todayKey);
+    const current=all.filter(record=>record.date>=todayKey);
+    const appendHeader=(text,pastSection=false)=>{
+      const header=document.createElement('div');
+      header.className='myLeavesSection'+(pastSection?' isPast':'');
+      header.textContent=text;
+      c.append(header);
+    };
+    const appendRecord=(record,isPast)=>{
       const line=document.createElement('div');line.className='cRecord';
       const info=document.createElement('div');
       const strong=document.createElement('strong');strong.textContent=record.date+'　'+(SYMBOL[record.leaveType]||record.leaveType);
-      const desc=document.createElement('small');desc.textContent=record.leaveType==='調'?'調假紀錄':'請假紀錄';
+      const desc=document.createElement('small');
+      desc.textContent=(record.leaveType==='調'?'調假紀錄':'請假紀錄')+(isPast?' · 日期已過，仍可修改':'');
       info.append(strong,desc);
       const button=document.createElement('button');button.type='button';button.textContent='修改';
-      button.disabled=!record.editable;
-      button.title='修改已提交的假單';
+      // 過去日期不等於禁止修改：是否可換至新日期仍由後端驗證班表與格數。
+      button.title='修改這筆假單';
       button.onclick=()=>record.leaveType==='調'?showCEditSwap(record):showCEditForm(record);
       line.append(info,button);c.append(line);
+    };
+    if(past.length){appendHeader('已過日期｜仍可修改',true);past.forEach(record=>appendRecord(record,true));}
+    if(current.length){
+      let lastMonth='';
+      for(const record of current){
+        const key=record.date.slice(0,7);
+        if(key!==lastMonth){appendHeader(`${Number(key.slice(0,4))} 年 ${Number(key.slice(5,7))} 月`);lastMonth=key;}
+        appendRecord(record,false);
+      }
     }
   }catch(err){$('modalBody').textContent='無法讀取假單：'+err.message}
 }
