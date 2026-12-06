@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>肥貓代請</title>
 <meta name="theme-color" content="#162b4c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/icons/favicon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
@@ -258,12 +261,24 @@ a{text-decoration:none}
   .refreshBtn{font-size:12px;padding:7px 6px}
   .headerActions .gear{font-size:12px;padding:7px 6px}
 }
+
+/* V1.3.0-C: 導航頂欄本體必須是實心，不做模糊、漸層或透明覆蓋。 */
+html{background:#162b4c}
+body{background:#f5f8fc}
+header.top{position:relative;isolation:isolate;z-index:1;background:#162b4c!important;background-image:none!important;opacity:1!important;filter:none!important;-webkit-filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;transform:none!important}
+header.top::before,header.top::after{content:none!important;display:none!important}
+header.top .top-in,header.top .brand,header.top .brand h1,header.top .brand span,header.top .brand p{opacity:1!important;filter:none!important;-webkit-filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;mix-blend-mode:normal!important}
+header.top .brand h1{color:#fff!important;font-weight:800}
+header.top .brand p{color:#d9e6f8!important}
+header.top .mascot{width:60px;height:60px;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:0;background:#203b69;box-shadow:none;border:1px solid #ffffff30;border-radius:15px}
+header.top .mascot img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+@media(max-width:560px){header.top{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:12px}header.top .mascot{width:52px;height:52px}}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="top-in">
-    <div class="mascot" aria-label="肥貓圖示預留">肥貓<br>預留</div>
+    <div class="mascot" aria-label="肥貓吉祥物"><img src="/assets/home-mascot.webp" alt="揮爪的橘色消防肥貓" width="56" height="56"></div>
     <div class="brand">
       <h1 id="hello"><span class="helloName">肥貓同仁</span><span class="helloGreeting">您好！</span></h1>
       <p>大園分隊 · 肥貓代請</p>
@@ -1130,6 +1145,12 @@ $('prev').onclick=()=>navigate(-1);$('next').onclick=()=>navigate(1);
 displayName();render();setStatus('正在連線至正式班表…');
 loadOptions().catch(err=>{setStatus('正式姓名名單讀取失敗：'+err.message+'；稍後可重新整理頁面。','error');});
 if(!isInstalledApp()&&!localStorage.getItem('fatcat-install-help-v06'))setTimeout(()=>{if(!isInstalledApp())showGuide()},450);
+</script>
+<script>
+// V1.3-C: Web App installs & updates without caching API responses.
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
+}
 </script>
 </body>
 </html>
