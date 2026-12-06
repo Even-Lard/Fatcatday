@@ -7,8 +7,8 @@ export async function onRequestGet({request}){
   const url=new URL(request.url);
   const action=url.searchParams.get('action')||'options';
   const name=(url.searchParams.get('name')||'').trim();
-  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.0',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity']});
-  if(!['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
+  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.0.4C',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves']});
+  if(!['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
   if(action!=='options'&&(!name||name.length>50))return reply({success:false,error:'請提供正式姓名'},400);
   const upstream=new URL(GOOGLE_API);upstream.searchParams.set('action',action);
   if(action!=='options')upstream.searchParams.set('name',name);
@@ -40,7 +40,7 @@ export async function onRequestPost({request}){
   const text=await request.text();
   if(text.length>6500)return reply({success:false,error:'提交資料過大'},413);
   let data;try{data=JSON.parse(text)}catch{return reply({success:false,error:'JSON 格式錯誤'},400)}
-  if(!['submitLeave','submitSwap'].includes(data?.action))
+  if(!['submitLeave','submitSwap','editLeave','editSwap'].includes(data?.action))
     return reply({success:false,error:'不支援的提交'},400);
   if(typeof data.name!=='string'||data.name.length>50||typeof data.token!=='string'||data.token.length>100)
     return reply({success:false,error:'提交資料不完整'},400);

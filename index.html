@@ -188,6 +188,10 @@ a{text-decoration:none}
 .gachaDone{text-align:center;font-weight:800;font-size:17px!important;color:#244b94}
 .gachaNote{text-align:center;color:#8490a6;font-size:13px!important}
 @keyframes gachaPop{from{opacity:0;transform:scale(.7) rotate(-8deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+.myLeavesBtn{display:block;width:100%;margin:12px 0 5px;padding:11px 14px;border:1px solid #cfdbf0;border-radius:12px;background:#f4f7fd;color:#315a9b;font-weight:700;cursor:pointer}
+.cRecord{padding:12px 0;border-bottom:1px solid #e4eaf5;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.cRecord strong{font-size:15px}.cRecord small{display:block;color:#7a8aa6;margin-top:4px}.cRecord button{border:1px solid #b3c5ea;color:#315a9b;border-radius:10px;padding:9px 12px;background:white;cursor:pointer}
+.cRecord button:disabled{opacity:.5;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -243,6 +247,7 @@ a{text-decoration:none}
         <button class="primary" data-action="請假">我要請假</button>
         <button class="secondary" data-action="調假">我要調假</button>
       </div>
+      <button id="myLeavesBtn" type="button" class="myLeavesBtn">我的假單 · 查看／修改</button>
       <a class="sheetLink" href="https://docs.google.com/spreadsheets/d/1nSZ699cJH4cBpsaZIX1U8yaasWxiNXkBe-tDdBkq7Ck/edit?usp=sharing" target="_blank" rel="noopener">查看完整假表 ↗</a>
 
       <details class="queueDetails mobileOnly" id="queueMobile">
@@ -330,7 +335,7 @@ function renderChanges(){
     const content=document.createElement('div');content.className='changeMain';
     const title=document.createElement('b');
     const before=SYMBOL[e.before]||e.before||'上班',after=SYMBOL[e.after]||e.after||'上班';
-    title.textContent=e.name+'｜'+before+' → '+after;content.append(title);
+    title.textContent=String(e.kind||'').startsWith('修改')?e.name+'｜'+e.kind:e.name+'｜'+before+' → '+after;content.append(title);
     const date=document.createElement('small');date.textContent='班表日期：'+e.date;content.append(date);
     const time=document.createElement('small');
     const d=new Date(e.detectedAt);
@@ -519,11 +524,11 @@ $('cancel').onclick=()=>{capacityRequestTicket++;$('overlay').classList.remove('
 $('overlay').addEventListener('click',e=>{if(e.target===$('overlay')){capacityRequestTicket++;$('overlay').classList.remove('open');$('safariHelpPointer').classList.remove('show')}});
 function showSettings(){
   const initial=availableNames.length?'<select id="fullname" aria-label="正式姓名" required></select>':'<select id="fullname" disabled><option>名單連線中／暫時無法讀取</option></select>';
-  modal('個人設定',`<label for="fullname">正式姓名（依 Google 表單名單）</label>${initial}<label for="nickname">暱稱</label><input id="nickname" placeholder="肥貓"><label for="email">電子信箱</label><input id="email" type="email" placeholder="example@email.com"><p><button id="showGuide" type="button">再次查看桌面安裝教學</button></p>`,()=>{
+  modal('個人設定',`<label for="fullname">正式姓名（依 Google 表單名單）</label>${initial}<label for="nickname">暱稱</label><input id="nickname" placeholder="肥貓"><p><button id="showGuide" type="button">再次查看桌面安裝教學</button></p>`,()=>{
     const value=$('fullname').value.trim();
     if(!availableNames.includes(value)){alert('請從正式名單中選擇姓名，若名單尚未載入請稍後再試。');return false;}
     const previous=cleanName();
-    settings={...settings,name:value,nick:$('nickname').value.trim(),email:$('email').value.trim()};
+    settings={...settings,name:value,nick:$('nickname').value.trim(),email:''};
     localStorage.setItem(storageKey,JSON.stringify(settings));displayName();
     if(previous!==value){dashboard=null;officialDashboard=null;previewByMonth.clear();sessionStorage.removeItem('fatcat-team-chosen-v095');updateEvents=[];changeFirstFetch=true;window.__fatcatChangeIDs=[];renderChanges();render();loadDashboard();loadChanges();}
   });
@@ -533,7 +538,7 @@ function showSettings(){
     availableNames.forEach(n=>select.add(new Option(n,n)));
     select.value=availableNames.includes(cleanName())?cleanName():'';
   }
-  $('nickname').value=settings.nick||'';$('email').value=settings.email||'';
+  $('nickname').value=settings.nick||'';
 }
 $('settingsBtn').onclick=showSettings;
 // V1.0: 精簡選月 → 點日期 → 選假別 → 送出。真正送出必須回傳 submitted:true。
@@ -672,14 +677,9 @@ function showGachaSuccess(data){
   img.src='cats/fatcat_'+index+'.png';
   const text=document.createElement('p');text.className='gachaDone';
   text.textContent=(data.action==='submitSwap'?'調假':'請假')+'已送出｜'+data.date;
-  const note=document.createElement('p');note.className='gachaNote';note.textContent=data.emailSent?'修改連結已寄到設定的 Email；班表更新中':'班表更新中；請確認 Email 是否寄達';
+  const note=document.createElement('p');note.className='gachaNote';note.textContent='班表更新中；可從「我的假單」查看與修改';
   c.append(img,text,note);
-  if(data.editUrl){
-    const edit=document.createElement('a');edit.className='bigSubmit';edit.textContent='修改這筆假單';
-    edit.href=data.editUrl;edit.target='_blank';edit.rel='noopener noreferrer';
-    edit.style.cssText='display:block;text-align:center;text-decoration:none;padding:14px;margin-top:12px';
-    c.append(edit);
-  }
+
   const close=document.createElement('button');close.type='button';close.className='bigSubmit';close.textContent='完成';
   close.onclick=()=>{$('overlay').classList.remove('open')};c.append(close);
 }
@@ -727,6 +727,92 @@ function openSwapMonth(name,y,m){
     c.append(submit);
   }).catch(e=>{if(modalIsActive('我要調假',ticket))$('modalBody').textContent='讀取輪休失敗：'+e.message});
 }
+// C 方案：這台裝置選擇哪位同仁，就列出那位同仁的有效假單。
+async function openMyLeaves(){
+  const name=cleanName();
+  if(!name){modal('我的假單','請先在設定選擇正式姓名。');return;}
+  modal('我的假單','');showBusy('正在讀取假單…');
+  try{
+    const data=await api('myLeaves',name);
+    if($('modalTitle').textContent!=='我的假單'||!$('overlay').classList.contains('open'))return;
+    const c=$('modalBody');c.replaceChildren();
+    if(!data.records?.length){c.textContent='目前沒有請假紀錄。';return;}
+    for(const record of data.records){
+      const line=document.createElement('div');line.className='cRecord';
+      const info=document.createElement('div');
+      const strong=document.createElement('strong');strong.textContent=record.date+'　'+(SYMBOL[record.leaveType]||record.leaveType);
+      const desc=document.createElement('small');desc.textContent=record.leaveType==='調'?'調假紀錄':'請假紀錄';
+      info.append(strong,desc);
+      const button=document.createElement('button');button.type='button';button.textContent='修改';
+      button.disabled=!record.editable;
+      button.title='修改已提交的假單';
+      button.onclick=()=>record.leaveType==='調'?showCEditSwap(record):showCEditForm(record);
+      line.append(info,button);c.append(line);
+    }
+  }catch(err){$('modalBody').textContent='無法讀取假單：'+err.message}
+}
+function showCEditForm(record){
+  modal('修改假單','');$('save').hidden=true;
+  modalBack('返回我的假單',openMyLeaves);
+  const c=$('modalBody');
+  const headline=document.createElement('p');headline.className='formSelection';headline.textContent=record.name+' · 原請假 '+record.date;
+  c.append(headline);
+  const date=document.createElement('input');date.type='date';date.value=record.date;
+  c.append(makeLabeledInput('請假日期',date));
+  const type=document.createElement('select');
+  leaveTypes.filter(x=>x!=='調').forEach(t=>type.add(new Option(SYMBOL[t]||t,t)));
+  type.value=record.leaveType;
+  c.append(makeLabeledInput('假別',type));
+  const submit=document.createElement('button');submit.type='button';submit.className='bigSubmit';submit.textContent='儲存修改';c.append(submit);
+  submit.onclick=async()=>{
+    if(!date.value){alert('請選擇請假日期');return}
+    submit.disabled=true;submit.textContent='正在更新…';
+    try{
+      const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'editLeave',name:cleanName(),row:record.row,stamp:record.stamp,date:date.value,leaveType:type.value})});
+      const data=await res.json();
+      if(!res.ok||!data.success)throw new Error(data.error||'修改失敗');
+      previewByMonth.clear();dashboard=null;officialDashboard=null;
+      modal('修改完成','假單已更新，班表同步中。');
+      loadDashboard().catch(()=>{});loadChanges().catch(()=>{});
+    }catch(err){
+      submit.disabled=false;submit.textContent='儲存修改';
+      const e=$('submitError')||document.createElement('p');e.id='submitError';e.className='capacityWarning';e.textContent=err.message;
+      submit.parentNode.insertBefore(e,submit);
+    }
+  };
+}
+function showCEditSwap(record){
+  modal('修改調假','');$('save').hidden=true;
+  modalBack('返回我的假單',openMyLeaves);
+  const c=$('modalBody');
+  const headline=document.createElement('p');headline.className='formSelection';headline.textContent=record.name+' · 調假紀錄';c.append(headline);
+  const date=document.createElement('input');date.type='date';date.value=record.date;c.append(makeLabeledInput('我的輪休日',date));
+  const target=document.createElement('select');swapNames.filter(n=>n!==record.name).forEach(n=>target.add(new Option(n,n)));target.value=record.swapName;
+  c.append(makeLabeledInput('調假對象',target));
+  const other=document.createElement('input');other.type='date';other.value=record.swapDate;
+  c.append(makeLabeledInput('對方輪休日',other));
+  const reason=document.createElement('textarea');reason.rows=3;reason.value=record.reason;
+  c.append(makeLabeledInput('調假原因',reason));
+  const submit=document.createElement('button');submit.type='button';submit.className='bigSubmit';submit.textContent='儲存修改';c.append(submit);
+  submit.onclick=async()=>{
+    submit.disabled=true;submit.textContent='正在更新…';
+    try{
+      const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'editSwap',name:cleanName(),row:record.row,stamp:record.stamp,
+          date:date.value,swapDate:other.value,swapName:target.value,reason:reason.value.trim()})});
+      const data=await res.json();
+      if(!res.ok||!data.success)throw new Error(data.error||'修改失敗');
+      previewByMonth.clear();dashboard=null;officialDashboard=null;
+      modal('修改完成','調假紀錄已更新，班表同步中。');
+      loadDashboard().catch(()=>{});loadChanges().catch(()=>{});
+    }catch(err){submit.disabled=false;submit.textContent='儲存修改';
+      const e=$('submitError')||document.createElement('p');e.id='submitError';e.className='capacityWarning';e.textContent=err.message;
+      submit.parentNode.insertBefore(e,submit);}
+  };
+}
+
+$('myLeavesBtn').onclick=openMyLeaves;
+
 document.addEventListener('click',e=>{
   if(e.target.id==='showGuide')showGuide();
   const b=e.target.closest('[data-action]');if(!b)return;
