@@ -7,7 +7,7 @@ export async function onRequestGet({request}){
   const url=new URL(request.url);
   const action=url.searchParams.get('action')||'options';
   const name=(url.searchParams.get('name')||'').trim();
-  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.0.4C',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves']});
+  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.0.5C',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves']});
   if(!['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
   if(action!=='options'&&(!name||name.length>50))return reply({success:false,error:'請提供正式姓名'},400);
   const upstream=new URL(GOOGLE_API);upstream.searchParams.set('action',action);
@@ -42,8 +42,17 @@ export async function onRequestPost({request}){
   let data;try{data=JSON.parse(text)}catch{return reply({success:false,error:'JSON 格式錯誤'},400)}
   if(!['submitLeave','submitSwap','editLeave','editSwap'].includes(data?.action))
     return reply({success:false,error:'不支援的提交'},400);
-  if(typeof data.name!=='string'||data.name.length>50||typeof data.token!=='string'||data.token.length>100)
-    return reply({success:false,error:'提交資料不完整'},400);
+  if(typeof data.name!=='string'||!data.name.trim()||data.name.length>50)
+    return reply({success:false,error:'請選擇正式姓名'},400);
+  if(data.action==='submitLeave'||data.action==='submitSwap'){
+    if(typeof data.token!=='string'||!(/^[a-zA-Z0-9_-]{16,90}$/.test(data.token)))
+      return reply({success:false,error:'請重新開啟申請表單'},400);
+  }else{
+    // 編輯使用原始回覆列 + 時間戳記作為重新查證依據，不採用新假單的 token
+    if(!Number.isInteger(Number(data.row))||Number(data.row)<2||
+       (typeof data.stamp!=='string'&&typeof data.stamp!=='number')||!String(data.stamp))
+      return reply({success:false,error:'請重新開啟假單清單'},400);
+  }
   try{
     const upstream=await fetch(GOOGLE_API,{
       method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},

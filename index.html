@@ -188,7 +188,7 @@ a{text-decoration:none}
 .gachaDone{text-align:center;font-weight:800;font-size:17px!important;color:#244b94}
 .gachaNote{text-align:center;color:#8490a6;font-size:13px!important}
 @keyframes gachaPop{from{opacity:0;transform:scale(.7) rotate(-8deg)}to{opacity:1;transform:scale(1) rotate(0)}}
-.myLeavesBtn{display:block;width:100%;margin:12px 0 5px;padding:11px 14px;border:1px solid #cfdbf0;border-radius:12px;background:#f4f7fd;color:#315a9b;font-weight:700;cursor:pointer}
+.myLeavesBtn{display:block;width:100%;margin:12px 0 5px;padding:14px;border:1px solid #116d81;border-radius:12px;background:#087d90;color:#fff;font-size:16px;font-weight:750;cursor:pointer;box-shadow:0 3px 10px #087d9020}.myLeavesBtn:hover{background:#066e81}.myLeavesBtn:focus-visible{outline:3px solid #7dd3e4;outline-offset:2px}
 .cRecord{padding:12px 0;border-bottom:1px solid #e4eaf5;display:flex;gap:12px;align-items:center;justify-content:space-between}
 .cRecord strong{font-size:15px}.cRecord small{display:block;color:#7a8aa6;margin-top:4px}.cRecord button{border:1px solid #b3c5ea;color:#315a9b;border-radius:10px;padding:9px 12px;background:white;cursor:pointer}
 .cRecord button:disabled{opacity:.5;cursor:not-allowed}
@@ -247,7 +247,7 @@ a{text-decoration:none}
         <button class="primary" data-action="請假">我要請假</button>
         <button class="secondary" data-action="調假">我要調假</button>
       </div>
-      <button id="myLeavesBtn" type="button" class="myLeavesBtn">我的假單 · 查看／修改</button>
+      <button id="myLeavesBtn" type="button" class="myLeavesBtn">查看／修改</button>
       <a class="sheetLink" href="https://docs.google.com/spreadsheets/d/1nSZ699cJH4cBpsaZIX1U8yaasWxiNXkBe-tDdBkq7Ck/edit?usp=sharing" target="_blank" rel="noopener">查看完整假表 ↗</a>
 
       <details class="queueDetails mobileOnly" id="queueMobile">
@@ -753,31 +753,64 @@ async function openMyLeaves(){
 }
 function showCEditForm(record){
   modal('修改假單','');$('save').hidden=true;
-  modalBack('返回我的假單',openMyLeaves);
+  modalBack('返回假單清單',openMyLeaves);
   const c=$('modalBody');
-  const headline=document.createElement('p');headline.className='formSelection';headline.textContent=record.name+' · 原請假 '+record.date;
-  c.append(headline);
-  const date=document.createElement('input');date.type='date';date.value=record.date;
+  const headline=document.createElement('p');headline.className='formSelection';
+  headline.textContent=record.name+' · 原請假 '+record.date;c.append(headline);
+  const date=document.createElement('select');date.id='editLeaveDate';
+  date.add(new Option('正在核對可請假日期…',''));
+  date.disabled=true;
   c.append(makeLabeledInput('請假日期',date));
+  const hint=document.createElement('p');hint.className='subtle';hint.textContent='只列出原請假日期及目前仍可申請的日期。';c.append(hint);
   const type=document.createElement('select');
   leaveTypes.filter(x=>x!=='調').forEach(t=>type.add(new Option(SYMBOL[t]||t,t)));
   type.value=record.leaveType;
   c.append(makeLabeledInput('假別',type));
-  const submit=document.createElement('button');submit.type='button';submit.className='bigSubmit';submit.textContent='儲存修改';c.append(submit);
+  const submit=document.createElement('button');submit.type='button';submit.className='bigSubmit';
+  submit.textContent='儲存修改';submit.disabled=true;c.append(submit);
+  const warning=document.createElement('p');warning.id='editDateWarning';warning.className='capacityWarning';warning.hidden=true;c.append(warning);
+  let capacityReady=false;
+  const original=record.date;
+  const todayMonthEntry={year:todayYear,month:todayMonth};
+  const nextMonthEntry=monthShift(todayYear,todayMonth,1);
+  const months=[todayMonthEntry,nextMonthEntry];
+  Promise.allSettled(months.map(x=>api('leaveCapacity',record.name,x.year,x.month))).then(results=>{
+    if($('modalTitle').textContent!=='修改假單'||!$('overlay').classList.contains('open'))return;
+    const all=new Map();
+    // 原日期不占第二個格數；同日期只改假別允許編輯
+    all.set(original,{date:original,original:true});
+    const errors=[];
+    results.forEach((result,i)=>{
+      if(result.status==='fulfilled'){
+        for(const d of (result.value.days||[]))if(d.eligible&&d.status==='上班'&&Number(d.available)>0)
+          all.set(d.date,{date:d.date,available:d.available});
+      }else errors.push(`${months[i].month}月：${result.reason.message}`);
+    });
+    date.replaceChildren();
+    for(const item of [...all.values()].sort((a,b)=>a.date.localeCompare(b.date))){
+      date.add(new Option(item.original?`${item.date}（原日期）`:`${item.date}（剩 ${item.available} 格）`,item.date));
+    }
+    date.value=original;
+    date.disabled=false;
+    // 若完全無法查到其他日期，只允許原日期換假別，不能猜測名額
+    capacityReady=true;submit.disabled=false;
+    if(errors.length){warning.hidden=false;warning.textContent='部分月份名額暫時無法核對，僅可選擇已核對日期。';}
+  }).catch(err=>{warning.hidden=false;warning.textContent='日期資格讀取失敗：'+err.message;});
   submit.onclick=async()=>{
-    if(!date.value){alert('請選擇請假日期');return}
+    if(!capacityReady||!date.value){warning.hidden=false;warning.textContent='請先取得可修改日期';return}
     submit.disabled=true;submit.textContent='正在更新…';
     try{
-      const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'editLeave',name:cleanName(),row:record.row,stamp:record.stamp,date:date.value,leaveType:type.value})});
+      const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'editLeave',name:cleanName(),row:record.row,stamp:record.stamp,
+          date:date.value,leaveType:type.value})});
       const data=await res.json();
       if(!res.ok||!data.success)throw new Error(data.error||'修改失敗');
       previewByMonth.clear();dashboard=null;officialDashboard=null;
-      modal('修改完成','假單已更新，班表同步中。');
+      modal('修改完成',data.changed===false?'假單內容沒有變更。':'假單已更新，班表同步中。');
       loadDashboard().catch(()=>{});loadChanges().catch(()=>{});
     }catch(err){
       submit.disabled=false;submit.textContent='儲存修改';
-      const e=$('submitError')||document.createElement('p');e.id='submitError';e.className='capacityWarning';e.textContent=err.message;
-      submit.parentNode.insertBefore(e,submit);
+      warning.hidden=false;warning.textContent=err.message;
     }
   };
 }
