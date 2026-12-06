@@ -220,6 +220,20 @@ a{text-decoration:none}
 .myLeavesSection{margin:14px 0 3px;padding:10px 12px;border-radius:10px;background:#e7eefb;color:#31568e;font-size:14px;font-weight:800}
 .myLeavesSection.isPast{background:#fff0e5;color:#995327}
 .myLeavesSection+.cRecord{border-top:0}
+/* V1.1.2：桌面捷徑也能直接同步，不占月曆空間。 */
+.headerActions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.headerActions .gear{margin-left:0}
+.refreshBtn{border:1px solid #bcd5ff80;background:#3576cf;color:#fff;font-weight:800;border-radius:12px;min-height:42px;padding:9px 14px;white-space:nowrap}
+.refreshBtn:disabled{opacity:.65;cursor:progress}
+.refreshBtn.refreshing::first-letter{font-weight:900}
+.changeHistoryBtn{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;background:#e9f3f6;color:#17617a;padding:10px;font-size:13px;font-weight:750}
+.historyToolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 14px}
+.historyToolbar select{width:100%;min-width:0;background:#f4f7fc;border:1px solid #dce5f2;border-radius:10px;padding:10px;font-size:13px}
+.historyRow{padding:12px 0;border-bottom:1px solid #e6edf6}
+.historyRow b{display:block;font-size:13px;line-height:1.6}
+.historyRow small{color:#72849d;display:block;margin-top:3px;line-height:1.55}
+.historyLoadMore{display:block;width:100%;padding:11px;margin-top:12px;background:#edf3ff;color:#305f9e;border:0;border-radius:10px;font-weight:700}
+@media(max-width:560px){.refreshBtn{padding:8px 10px;min-height:40px;font-size:13px}.headerActions{gap:5px}.headerActions .gear{padding:8px 10px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -230,7 +244,7 @@ a{text-decoration:none}
       <h1 id="hello">肥貓同仁，您好！</h1>
       <p>大園分隊 · 肥貓代請</p>
     </div>
-    <button class="gear" id="settingsBtn">⚙ 設定</button>
+    <div class="headerActions"><button class="refreshBtn" id="refreshBtn" type="button" aria-label="立即重新整理班表與通知" title="立即重新整理">⟳ <span>重新整理</span></button><button class="gear" id="settingsBtn">⚙ 設定</button></div>
   </div>
 </header>
 
@@ -247,6 +261,7 @@ a{text-decoration:none}
     </div>
     <div id="changeList" class="changeList" aria-live="polite"></div>
     <button type="button" id="changeExpand" class="changeExpand" hidden>展開其他通知</button>
+    <button type="button" id="changeHistoryBtn" class="changeHistoryBtn">查看所有異動紀錄</button>
   </section>
   <button id="changeToast" class="changeToast" type="button" hidden aria-live="polite"></button>
   <div class="layout">
@@ -349,8 +364,7 @@ function offerNewChangeNotice(events){
 function renderChanges(){
   const pending=updateEvents; // 新版：已讀不移除，保留最新異動供查看其他班別
   const panel=$('changePanel');
-  panel.hidden=!pending.length;
-  if(!pending.length)return;
+  panel.hidden=false; // 即使暫無近期異動，也保留歷史查詢入口
   document.querySelectorAll('#changeTabs button').forEach(b=>b.classList.toggle('active',b.dataset.team===changeTeam));
   const events=pending.filter(e=>changeTeam==='all'||e.team===changeTeam).slice(0,5);
   const list=$('changeList');list.replaceChildren();
@@ -403,6 +417,75 @@ document.querySelectorAll('#changeTabs button').forEach(b=>b.onclick=()=>{
   changeTeam=b.dataset.team;sessionStorage.setItem('fatcat-team-chosen-v095','1');renderChanges();
 });
 
+
+// 全部異動紀錄：以班表日期分「本月以後」／「上月以前」，不是依偵測時間。
+let historyScope='current', historyTeam='all', historyOffset=0, historyBusy=false;
+const HISTORY_PAGE_SIZE=60;
+function formatHistoryTime(iso){
+  const d=new Date(iso);
+  return Number.isFinite(d.getTime())?d.toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'未知時間';
+}
+async function loadHistoryPage(append=false){
+  if(historyBusy)return;
+  historyBusy=true;
+  const el=$('historyList'),btn=$('historyLoadMore');
+  if(!append){historyOffset=0;el.replaceChildren()}
+  btn.disabled=true;btn.textContent='正在讀取紀錄…';
+  try{
+    const q=new URLSearchParams({action:'updatesHistory',name:cleanName(),scope:historyScope,team:historyTeam,offset:String(historyOffset),limit:String(HISTORY_PAGE_SIZE)});
+    const response=await fetch('/api?'+q,{cache:'no-store',headers:{Accept:'application/json'}});
+    const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||'讀取失敗');
+    const events=data.events||[];
+    if(!append&&!events.length){const msg=document.createElement('p');msg.className='subtle';msg.textContent='這個範圍暫無異動紀錄';el.append(msg)}
+    for(const e of events){
+      const row=document.createElement('div');row.className='historyRow';
+      const headline=document.createElement('b');
+      const before=SYMBOL[e.before]||e.before||'上班',after=SYMBOL[e.after]||e.after||'上班';
+      headline.textContent=`${e.team?e.team+'班 · ':''}${e.name}｜${String(e.kind||'').startsWith('修改')?e.kind:before+' → '+after}`;
+      row.append(headline);
+      const d=document.createElement('small');d.textContent=`班表日期：${e.date}　系統偵測：${formatHistoryTime(e.detectedAt)}`;row.append(d);el.append(row);
+    }
+    historyOffset+=events.length;
+    btn.hidden=!data.hasMore;btn.disabled=false;btn.textContent='載入更多紀錄';
+  }catch(error){const msg=document.createElement('p');msg.className='capacityWarning';msg.textContent='讀取失敗：'+error.message;el.append(msg);btn.hidden=true;}
+  finally{historyBusy=false;}
+}
+function openChangeHistory(){
+  modal('班表異動紀錄','');
+  $('save').hidden=true;
+  const body=$('modalBody');body.replaceChildren();
+  const help=document.createElement('p');help.className='subtle';help.textContent='依班表日期查詢｜保留歷史異動，不影響假單';body.append(help);
+  const toolbar=document.createElement('div');toolbar.className='historyToolbar';
+  const scope=document.createElement('select');scope.id='historyScope';
+  scope.add(new Option('本月以後（含下月）','current'));scope.add(new Option('上月以前','past'));
+  scope.value=historyScope;
+  const team=document.createElement('select');team.id='historyTeam';
+  team.add(new Option('全部班別','all'));team.add(new Option('A 班','A'));team.add(new Option('B 班','B'));
+  team.value=historyTeam;
+  toolbar.append(scope,team);body.append(toolbar);
+  const list=document.createElement('div');list.id='historyList';body.append(list);
+  const more=document.createElement('button');more.id='historyLoadMore';more.className='historyLoadMore';more.textContent='載入更多紀錄';body.append(more);
+  scope.onchange=()=>{historyScope=scope.value;loadHistoryPage()};
+  team.onchange=()=>{historyTeam=team.value;loadHistoryPage()};
+  more.onclick=()=>loadHistoryPage(true);
+  loadHistoryPage();
+}
+$('changeHistoryBtn').onclick=openChangeHistory;
+
+// 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
+$('refreshBtn').onclick=async()=>{
+  const btn=$('refreshBtn');if(btn.disabled)return;
+  btn.disabled=true;btn.classList.add('refreshing');btn.textContent='⟳ 更新中';
+  // 令舊請求的結果不能覆蓋手動刷新後的狀態。
+  pendingRequest++;previewByMonth.clear();officialDashboard=null;
+  try{
+    await loadDashboard();
+    if(cleanName())await loadChanges();
+    if(!cleanName())await loadOptions();
+    btn.textContent='✓ 已更新';
+  }catch(err){setStatus('重新整理失敗：'+err.message,'error');btn.textContent='再試一次';}
+  finally{btn.classList.remove('refreshing');btn.disabled=false;setTimeout(()=>{if(!btn.disabled)btn.innerHTML='⟳ <span>重新整理</span>'},1800)}
+};
 
 let capacityRequestTicket=0;
 let serverMonth=null;
