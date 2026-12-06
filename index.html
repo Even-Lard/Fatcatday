@@ -209,7 +209,10 @@ a{text-decoration:none}
 .editDateTrigger{padding-right:14px}
 .editDateTrigger::after{content:"";width:17px;height:17px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%2321304b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/17px 17px no-repeat;transition:transform .15s}
 .editDateTrigger[aria-expanded="true"]::after{transform:rotate(180deg)}
-.editOriginalHeader{position:static;margin-top:15px;background:#f0f2f6;color:#586980;border-top:1px solid #dbe2eb}
+.editPastHeader{position:static;background:#fff0e6;color:#9b4b22;border:1px solid #f1d3bb;margin-top:9px}
+.editDateOption.editDatePast{background:#fffaf5}
+.editDateOption.editDatePast small{color:#ad673b}
+.editDateOption.editDateOriginal{margin-bottom:8px;border-bottom:1px solid #d9e2ee}
 .editDateOption.editDateOriginal{background:#f8f9fc;color:#617084;border:1px dashed #d7deea}
 .editDateOption.editDateOriginal[aria-selected="true"]{background:#e7ecf5;color:#37517a}
 </style>
@@ -787,7 +790,7 @@ function showCEditForm(record){
   trigger.onclick=()=>{if(trigger.disabled)return;list.hidden=!list.hidden;trigger.setAttribute('aria-expanded',String(!list.hidden));};
   picker.append(date,trigger,list);
   c.append(makeLabeledInput('請假日期',picker));
-  const hint=document.createElement('p');hint.className='subtle';hint.textContent='只列出仍可申請的日期；原日期可保留用來修改假別。';c.append(hint);
+  const hint=document.createElement('p');hint.className='subtle';hint.textContent='已過日期仍可修改，請自行確認日期與名額。';c.append(hint);
   const type=document.createElement('select');
   leaveTypes.filter(x=>x!=='調').forEach(t=>type.add(new Option(SYMBOL[t]||t,t)));
   type.value=record.leaveType;
@@ -808,15 +811,17 @@ function showCEditForm(record){
     const errors=[];
     results.forEach((result,i)=>{
       if(result.status==='fulfilled'){
-        for(const d of (result.value.days||[]))if(d.date!==original&&d.eligible&&d.status==='上班'&&Number(d.available)>0)
+        for(const d of (result.value.days||[]))if(d.date!==original&&d.status==='上班'&&Number(d.available)>0)
           all.set(d.date,{date:d.date,available:d.available});
       }else errors.push(`${months[i].month}月：${result.reason.message}`);
     });
     date.replaceChildren();list.replaceChildren();
     const entries=[...all.values()].filter(item=>!item.original).sort((a,b)=>a.date.localeCompare(b.date));
+    const todayKey=dateKey(todayYear,todayMonth,todayDay);
     const chooseDate=(item)=>{
       date.value=item.date;
       trigger.textContent=item.date+(item.original?'（原日期）':`（剩 ${item.available} 格）`);
+      hint.textContent=!item.original&&item.date<todayKey?'此日期已過，仍可修改；請確認資料正確。':'已過日期仍可修改，請自行確認日期與名額。';
       for(const btn of list.querySelectorAll('.editDateOption'))btn.setAttribute('aria-selected',String(btn.dataset.date===item.date));
       list.hidden=true;trigger.setAttribute('aria-expanded','false');
     };
@@ -825,28 +830,37 @@ function showCEditForm(record){
       const option=document.createElement('button');option.type='button';option.className='editDateOption';
       option.dataset.date=item.date;option.setAttribute('aria-selected',String(item.date===original));
       if(item.original)option.classList.add('editDateOriginal');
+      if(!item.original&&item.date<todayKey)option.classList.add('editDatePast');
       const label=document.createElement('span');label.textContent=item.date;
-      const detail=document.createElement('small');detail.textContent=item.original?'僅修改假別':`剩 ${item.available} 格`;
+      const detail=document.createElement('small');detail.textContent=item.original?'原日期':`剩 ${item.available} 格`; 
       option.append(label,detail);
       option.onclick=()=>chooseDate(item);
       list.append(option);
     };
+    // 原日期固定回到最上方，不再加「保留原日期｜只改假別」的額外標題。
+    appendDate({date:original,original:true});
+    // 過去日期單獨放在前面，仍可選取（後端仍查驗上班狀態及剩餘格數）。
+    const past=entries.filter(item=>item.date<todayKey);
+    const upcoming=entries.filter(item=>item.date>=todayKey);
+    if(past.length){
+      const title=document.createElement('div');title.className='editMonthHeader editPastHeader';
+      title.textContent='已過日期｜仍可修改';
+      title.setAttribute('aria-label','已過日期（不可點選的分隔標題）');
+      list.append(title);
+      past.forEach(appendDate);
+    }
     let lastGroup='';
-    for(const item of entries){
+    for(const item of upcoming){
       const group=item.date.slice(0,7);
       if(group!==lastGroup){
         const [gy,gm]=group.split('-').map(Number);
         const title=document.createElement('div');title.className='editMonthHeader';
-        title.textContent=`${gy} 年 ${gm} 月｜可改日期`;
-        title.setAttribute('aria-label',`${gy} 年 ${gm} 月（不可選的分隔標題）`);
+        title.textContent=`${gy} 年 ${gm} 月`;
+        title.setAttribute('aria-label',`${gy} 年 ${gm} 月（不可點選的分隔標題）`);
         list.append(title);lastGroup=group;
       }
       appendDate(item);
     }
-    // 舊日期獨立放在最後，不擋住本月／下月可選日期。
-    const oldTitle=document.createElement('div');oldTitle.className='editMonthHeader editOriginalHeader';
-    oldTitle.textContent='保留原日期｜只改假別';list.append(oldTitle);
-    appendDate({date:original,original:true});
     date.value=original;
     trigger.textContent=original+'（原日期）';trigger.disabled=false;
     // 若完全無法查到其他日期，只允許原日期換假別，不能猜測名額
