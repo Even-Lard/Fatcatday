@@ -275,7 +275,7 @@ a{text-decoration:none}
         <button class="primary" data-action="請假">我要請假</button>
         <button class="secondary" data-action="調假">我要調假</button>
       </div>
-      <button id="myLeavesBtn" type="button" class="myLeavesBtn">查看／修改</button>
+      <button id="myLeavesBtn" type="button" class="myLeavesBtn">修改假別／日期</button>
       <a class="sheetLink" href="https://docs.google.com/spreadsheets/d/1nSZ699cJH4cBpsaZIX1U8yaasWxiNXkBe-tDdBkq7Ck/edit?usp=sharing" target="_blank" rel="noopener">查看完整假表 ↗</a>
 
       <details class="queueDetails mobileOnly" id="queueMobile">
@@ -420,7 +420,7 @@ function setStatus(message,kind=''){
 }
 async function api(action,name,requestedYear,requestedMonth){
   const params=new URLSearchParams({action});if(name) params.set('name',name);
-  if(action==='previewMonth'||action==='leaveCapacity'){params.set('year',requestedYear);params.set('month',requestedMonth);}
+  if(action==='previewMonth'||action==='leaveCapacity'||(action==='myLeaves'&&requestedYear&&requestedMonth)){params.set('year',requestedYear);params.set('month',requestedMonth);}
   const res=await fetch('/api?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store'});
   let data;try{data=await res.json();}catch{throw new Error('伺服器未回傳正確的 JSON');}
   if(!res.ok||!data.success)throw new Error(data.error||'讀取失敗');
@@ -755,54 +755,75 @@ function openSwapMonth(name,y,m){
     c.append(submit);
   }).catch(e=>{if(modalIsActive('我要調假',ticket))$('modalBody').textContent='讀取輪休失敗：'+e.message});
 }
-// C 方案：這台裝置選擇哪位同仁，就列出那位同仁的有效假單。
-async function openMyLeaves(){
+// C 方案：先選現實本月／下月，再只列該月份的有效假單。
+let myLeavesMonthSelection=null;
+function openMyLeaves(){
   const name=cleanName();
-  if(!name){modal('我的假單','請先在設定選擇正式姓名。');return;}
-  modal('我的假單','');showBusy('正在讀取假單…');
+  if(!name){modal('修改假別／日期','請先在設定選擇正式姓名。');return;}
+  modal('修改假別／日期','');$('save').hidden=true;
+  const c=$('modalBody');
+  const intro=document.createElement('p');intro.className='subtle';intro.textContent='請選擇要修改的月份';c.append(intro);
+  const choices=document.createElement('div');choices.className='leaveMonthChoices';
+  [{year:todayYear,month:todayMonth,label:'本月'}, {...monthShift(todayYear,todayMonth,1),label:'下月'}].forEach(x=>{
+    const btn=document.createElement('button');btn.type='button';btn.className='leaveMonthChoice';
+    const strong=document.createElement('strong');strong.textContent=x.label;
+    const small=document.createElement('small');small.textContent=`${x.year} 年 ${x.month} 月`;
+    btn.append(strong,small);btn.onclick=()=>openMyLeavesMonth(x.year,x.month);
+    choices.append(btn);
+  });
+  c.append(choices);
+}
+async function openMyLeavesMonth(targetYear,targetMonth){
+  const name=cleanName();
+  if(!name){openMyLeaves();return;}
+  myLeavesMonthSelection={year:targetYear,month:targetMonth};
+  modal('我的假單','');showBusy(`正在讀取 ${targetYear} 年 ${targetMonth} 月假單…`);
   try{
-    const data=await api('myLeaves',name);
+    const data=await api('myLeaves',name,targetYear,targetMonth);
     if($('modalTitle').textContent!=='我的假單'||!$('overlay').classList.contains('open'))return;
     const c=$('modalBody');c.replaceChildren();
-    if(!data.records?.length){c.textContent='目前沒有請假紀錄。';return;}
-    // 第一層清單按假單的實際請假日排序，過去日期僅提醒、不禁止修改。
+    modalBack('返回選月份',openMyLeaves);
+    if(!data.records?.length){
+      const p=document.createElement('p');p.className='subtle';p.textContent=`${targetYear} 年 ${targetMonth} 月沒有可修改的紀錄。`;
+      c.append(p);return;
+    }
     const all=[...data.records].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.row)-Number(b.row));
     const todayKey=dateKey(new Date().getFullYear(),new Date().getMonth()+1,new Date().getDate());
     const past=all.filter(record=>record.date<todayKey);
     const current=all.filter(record=>record.date>=todayKey);
     const appendHeader=(text,pastSection=false)=>{
-      const header=document.createElement('div');
-      header.className='myLeavesSection'+(pastSection?' isPast':'');
-      header.textContent=text;
-      c.append(header);
+      const header=document.createElement('div');header.className='myLeavesSection'+(pastSection?' isPast':'');
+      header.textContent=text;c.append(header);
     };
     const appendRecord=(record,isPast)=>{
       const line=document.createElement('div');line.className='cRecord';
       const info=document.createElement('div');
       const strong=document.createElement('strong');strong.textContent=record.date+'　'+(SYMBOL[record.leaveType]||record.leaveType);
       const desc=document.createElement('small');
-      desc.textContent=(record.leaveType==='調'?'調假紀錄':'請假紀錄')+(isPast?' · 日期已過，仍可修改':'');
+      desc.textContent=(record.source==='manual'?'管理員補登':record.leaveType==='調'?'調假紀錄':'請假紀錄')+(isPast?' · 已過日期，仍可修改':'');
       info.append(strong,desc);
       const button=document.createElement('button');button.type='button';button.textContent='修改';
-      // 過去日期不等於禁止修改：是否可換至新日期仍由後端驗證班表與格數。
-      button.title='修改這筆假單';
+      button.title='修改這筆紀錄';
       button.onclick=()=>record.leaveType==='調'?showCEditSwap(record):showCEditForm(record);
       line.append(info,button);c.append(line);
     };
     if(past.length){appendHeader('已過日期｜仍可修改',true);past.forEach(record=>appendRecord(record,true));}
     if(current.length){
-      let lastMonth='';
-      for(const record of current){
-        const key=record.date.slice(0,7);
-        if(key!==lastMonth){appendHeader(`${Number(key.slice(0,4))} 年 ${Number(key.slice(5,7))} 月`);lastMonth=key;}
-        appendRecord(record,false);
-      }
+      appendHeader(`${targetYear} 年 ${targetMonth} 月`);
+      current.forEach(record=>appendRecord(record,false));
     }
-  }catch(err){$('modalBody').textContent='無法讀取假單：'+err.message}
+  }catch(err){
+    const c=$('modalBody');c.replaceChildren();modalBack('返回選月份',openMyLeaves);
+    const p=document.createElement('p');p.className='capacityWarning';p.textContent='無法讀取假單：'+err.message;c.append(p);
+  }
+}
+function backToMyLeavesMonth(){
+  if(myLeavesMonthSelection)openMyLeavesMonth(myLeavesMonthSelection.year,myLeavesMonthSelection.month);
+  else openMyLeaves();
 }
 function showCEditForm(record){
   modal('修改假單','');$('save').hidden=true;
-  modalBack('返回假單清單',openMyLeaves);
+  modalBack('返回假單清單',backToMyLeavesMonth);
   const c=$('modalBody');
   const headline=document.createElement('p');headline.className='formSelection';
   headline.textContent=record.name+' · 原請假 '+record.date;c.append(headline);
@@ -819,6 +840,7 @@ function showCEditForm(record){
   const hint=document.createElement('p');hint.className='subtle';hint.textContent='已過日期仍可修改，請自行確認日期與名額。';c.append(hint);
   const type=document.createElement('select');
   leaveTypes.filter(x=>x!=='調').forEach(t=>type.add(new Option(SYMBOL[t]||t,t)));
+  if(record.source==='manual'&&record.leaveType==='X')type.add(new Option('缺席（X）','X'));
   type.value=record.leaveType;
   c.append(makeLabeledInput('假別',type));
   const submit=document.createElement('button');submit.type='button';submit.className='bigSubmit';
@@ -899,7 +921,7 @@ function showCEditForm(record){
     try{
       const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'editLeave',name:cleanName(),row:record.row,stamp:record.stamp,
-          date:date.value,leaveType:type.value})});
+          originalDate:record.date,originalType:record.leaveType,date:date.value,leaveType:type.value})});
       const data=await res.json();
       if(!res.ok||!data.success)throw new Error(data.error||'修改失敗');
       previewByMonth.clear();dashboard=null;officialDashboard=null;
@@ -913,7 +935,7 @@ function showCEditForm(record){
 }
 function showCEditSwap(record){
   modal('修改調假','');$('save').hidden=true;
-  modalBack('返回我的假單',openMyLeaves);
+  modalBack('返回假單清單',backToMyLeavesMonth);
   const c=$('modalBody');
   const headline=document.createElement('p');headline.className='formSelection';headline.textContent=record.name+' · 調假紀錄';c.append(headline);
   const date=document.createElement('input');date.type='date';date.value=record.date;c.append(makeLabeledInput('我的輪休日',date));
