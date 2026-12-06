@@ -12,7 +12,7 @@ export async function onRequestGet({request}){
   if(action!=='options'&&(!name||name.length>50))return reply({success:false,error:'請提供正式姓名'},400);
   const upstream=new URL(GOOGLE_API);upstream.searchParams.set('action',action);
   if(action!=='options')upstream.searchParams.set('name',name);
-  if(action==='previewMonth'||action==='leaveCapacity'){
+  if(action==='previewMonth'||action==='leaveCapacity'||action==='myLeaves'){
     const year=Number(url.searchParams.get('year')),month=Number(url.searchParams.get('month'));
     if(!Number.isInteger(year)||year<2024||year>2035||!Number.isInteger(month)||month<1||month>12)
       return reply({success:false,error:'查詢年月格式不正確'},400);
