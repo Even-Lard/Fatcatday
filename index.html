@@ -34,6 +34,13 @@ a{text-decoration:none}
 .monthNav{display:flex;align-items:center;gap:8px}
 .monthNav button{width:34px;height:34px;border-radius:11px;border:0;background:#f2f5fb;color:var(--ink)}
 .monthNav b{min-width:102px;text-align:center;font-size:15px}
+.archiveBar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-1px 0 12px;flex-wrap:wrap}
+.archiveBtn,.archiveToday{border:1px solid #d8e3f5;background:#eff4ff;color:#284b90;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:700}
+.archiveToday{background:#fff;color:#51647e}
+.archiveNotice{padding:11px 13px;margin-bottom:12px;border-radius:12px;background:#fff6e9;border:1px solid #f5dfb8;color:#855625;font-size:12px;line-height:1.65}
+.archiveNotice[hidden]{display:none}
+.archiveDateEmpty{background:#f8f9fc!important;border-color:#edf1f7!important;color:#aab4c5!important;cursor:default}
+.archiveDateEmpty .status{font-size:10px;color:#aab4c5}
 .week,.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .week{margin:10px 0 6px}
 .week span{text-align:center;font-size:12px;color:var(--muted)}
@@ -314,6 +321,11 @@ header.top .mascot img{display:block;width:100%;height:100%;object-fit:cover;bor
         </div>
       </div>
 
+      <div class="archiveBar">
+        <button type="button" id="archiveBtn" class="archiveBtn">▦ 查看已保存月份</button>
+        <button type="button" id="todayBtn" class="archiveToday">回到本月</button>
+      </div>
+      <div id="archiveNotice" class="archiveNotice" hidden role="status"></div>
       <div class="week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
       <div class="calendar" id="cal"></div>
 
@@ -376,6 +388,8 @@ const storageKey='fatcat-leave-front-v02'; // 延續舊版裝置設定
 let settings={};try{settings=JSON.parse(localStorage.getItem(storageKey)||'{}')}catch{}
 let availableNames=[];
 let dashboard=null;
+let historyLoading=false,historyMissing=false;
+let savedMonthIndex=[];
 let officialDashboard=null;
 const previewByMonth=new Map();
 const previewCacheLifetime=180000; // 相同月份快取3分鐘，逾時重新讀取快照
@@ -556,6 +570,53 @@ async function api(action,name,requestedYear,requestedMonth){
   return data;
 }
 function cleanName(){return String(settings.name||'').trim();}
+function goMonth(y,m){
+  if(!Number.isInteger(y)||!Number.isInteger(m)||y<2024||y>2035||m<1||m>12)return;
+  year=y;month=m;if(year===todayYear&&month===todayMonth)preferredDay=todayDay;
+  selected=dateKey(year,month,Math.min(preferredDay,new Date(year,month,0).getDate()));
+  historyMissing=false;render();loadVisibleMonth();
+}
+async function openArchivePicker(){
+  modal('已保存的月份','',null);
+  const area=$('modalBody');area.replaceChildren();
+  const intro=document.createElement('p');intro.textContent='只列出真實保存的班表月份，不使用現在的班表推算過去。';area.append(intro);
+  const loading=document.createElement('p');loading.className='subtle';loading.textContent='正在查詢已保存月份…';area.append(loading);
+  $('save').hidden=true;
+  try{
+    const data=await api('snapshotIndex',cleanName());
+    savedMonthIndex=Array.isArray(data.months)?data.months:[];
+    if(!$('overlay').classList.contains('open')||$('modalTitle').textContent!=='已保存的月份')return;
+    loading.remove();
+    if(!savedMonthIndex.length){
+      const empty=document.createElement('p');empty.textContent='尚未找到你的歷史月份快照。';area.append(empty);return;
+    }
+    const select=document.createElement('select');select.setAttribute('aria-label','選擇已保存月份');
+    for(const item of savedMonthIndex){
+      const option=document.createElement('option');option.value=monthKey(item.year,item.month);
+      option.textContent=`${item.year} 年 ${item.month} 月`;
+      if(item.year===year&&item.month===month)option.selected=true;
+      select.append(option);
+    }
+    area.append(select);
+    const pick=document.createElement('button');pick.type='button';pick.className='archivePick';
+    pick.textContent='前往這個月份';pick.style.cssText='width:100%;border:0;border-radius:12px;background:#3663c3;color:white;padding:12px;margin-top:12px;font-weight:700';
+    pick.onclick=()=>{
+      const parts=select.value.split('-').map(Number);$('overlay').classList.remove('open');goMonth(parts[0],parts[1]);
+    };area.append(pick);
+    const note=document.createElement('p');note.className='subtle';note.textContent=`找到 ${savedMonthIndex.length} 個已保存月份。沒有列出的月份代表尚無可用歷史快照。`;area.append(note);
+  }catch(err){loading.textContent='無法取得月份索引：'+err.message;}
+}
+$('archiveBtn').onclick=()=>{if(!cleanName()){setStatus('請先設定正式姓名。','error');return;}openArchivePicker()};
+$('todayBtn').onclick=()=>goMonth(todayYear,todayMonth);
+function updateArchiveNotice(){
+  const n=$('archiveNotice');if(!n)return;
+  const historical=monthKey(year,month)<monthKey(todayYear,todayMonth);
+  if(historyMissing){
+    n.hidden=false;n.textContent=`${year} 年 ${month} 月沒有已保存的歷史班表。為避免顯示不正確資料，本月不會以目前班表補算。請使用「查看已保存月份」切換。`;
+  }else if(historical&&hasCalendar()){
+    n.hidden=false;n.textContent=`歷史快照｜${year} 年 ${month} 月。這是當時保存的班表狀態，不保證包含之後補登的異動；僅供查閱，不作為請假名額依據。`;
+  }else n.hidden=true;
+}
 function render(){
   $('monthTitle').textContent=`${year} 年 ${month} 月`;
   const c=$('cal');c.replaceChildren();
@@ -568,11 +629,11 @@ function render(){
     const date=dateKey(year,month,n),day=lookup.get(date);
     const el=document.createElement('button');el.type='button';
     const kind=day?(day.status==='上班'?'workDay':day.status==='O'?'restDay':day.status==='X'?'absentDay':'leaveDay'):'';
-    el.className='cell '+kind+(selected===date?' selected':'');
+    el.className='cell '+kind+(selected===date?' selected':'')+(!day?' archiveDateEmpty':'');
     const num=document.createElement('strong');num.textContent=String(n);el.append(num);
     const status=document.createElement('span');
     status.className='status '+(day?(day.status==='上班'?'work':day.status==='O'?'rest':day.status==='X'?'absent':'leave'):'rest');
-    status.textContent=day?(SYMBOL[day.status]||day.status):'未載入';
+    status.textContent=day?(SYMBOL[day.status]||day.status):(historyMissing?'無快照':'—');
     el.append(status);
     el.setAttribute('aria-label',`${month}月${n}日 ${status.textContent}`);
     el.onclick=()=>{selected=date;preferredDay=n;render()};c.append(el);
@@ -580,16 +641,14 @@ function render(){
   const day=lookup.get(selected);
   $('dayDetail').textContent=day?`${selected}｜${SYMBOL[day.status]||day.status}`:
     !cleanName()?'請先在「設定」選擇正式姓名，才能讀取你的班表。':
-    serverMonth&&serverMonth!==monthKey(year,month)?`${selected}｜正在讀取非正式月份（未核對）…`:
+    historyMissing?`${year} 年 ${month} 月沒有保存的歷史班表快照`:
+    serverMonth&&serverMonth!==monthKey(year,month)?`${selected}｜正在讀取月份快照…`:
     `${selected}｜尚未取得此月份資料`;
   
-  renderQueue();
+  renderQueue();updateArchiveNotice();
 }
 function navigate(delta){
-  const d=new Date(year,month-1+delta,1);year=d.getFullYear();month=d.getMonth()+1;
-  if(year===todayYear&&month===todayMonth)preferredDay=todayDay;
-  selected=dateKey(year,month,Math.min(preferredDay,new Date(year,month,0).getDate()));
-  render();loadVisibleMonth();
+  const next=monthShift(year,month,delta);goMonth(next.year,next.month);
 }
 function updateMonthStatus(){
   if(!cleanName()){setStatus('請到「設定」選擇正式姓名，開始讀取個人班表。');return;}
@@ -597,7 +656,8 @@ function updateMonthStatus(){
   if(!hasCalendar()){setStatus('這個月份的班表尚未載入。');return;}
   if(isPreview()){
     const snapshotTime=dashboard.snapshotAt ? new Date(dashboard.snapshotAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '未提供';
-    const ageWarning=dashboard.stale ? ' ⚠ 快照逾時，可能不是最新資料。' : '';
+    const historical=monthKey(year,month)<monthKey(todayYear,todayMonth);
+    const ageWarning=!historical&&dashboard.stale ? ' ⚠ 快照逾時，可能不是最新資料。' : '';
     setStatus(ageWarning?'班表更新稍有延遲，稍後再查看。':'');
   }
   else setStatus('');
@@ -641,17 +701,18 @@ async function loadVisibleMonth(){
   const key=monthKey(year,month);
   const cached=previewByMonth.get(key);
   if(cached&&cached.data.name===name&&Date.now()-cached.at<previewCacheLifetime){dashboard=cached.data;render();updateMonthStatus();return;}
-  dashboard=null;render();setStatus('正在載入班表…');
+  historyMissing=false;dashboard=null;render();setStatus('正在載入班表…');
   try{
     const data=await api('previewMonth',name,requestedYear,requestedMonth);
     if(req!==pendingRequest)return;
     if(data.year!==requestedYear||data.month!==requestedMonth||!Array.isArray(data.calendar)||data.verified!==false||data.preview!==true)throw new Error('預覽資料格式異常');
     // 避免無意間把未認證名額開放：前端再次強制禁用請假。
     data.calendar=data.calendar.map(x=>({...x,available:null,capacityLabel:'未核對',canRequestLeave:false}));
-    previewByMonth.set(key,{data,at:Date.now()});dashboard=data;render();updateMonthStatus();
+    historyMissing=false;previewByMonth.set(key,{data,at:Date.now()});dashboard=data;render();updateMonthStatus();
   }catch(err){
     if(req!==pendingRequest)return;
-    dashboard=null;render();setStatus('無法取得班表：'+err.message,'error');
+    historyMissing=monthKey(requestedYear,requestedMonth)<monthKey(todayYear,todayMonth)&&/沒有保存|尚未產生|沒有此同仁/.test(err.message);
+    dashboard=null;render();setStatus(historyMissing?'這個歷史月份沒有可用的班表快照。':'無法取得班表：'+err.message,historyMissing?'':'error');
   }
 }
 async function loadDashboard(){
@@ -687,7 +748,7 @@ function showSettings(){
     const previous=cleanName();
     settings={...settings,name:value,nick:$('nickname').value.trim(),email:''};
     localStorage.setItem(storageKey,JSON.stringify(settings));displayName();
-    if(previous!==value){dashboard=null;officialDashboard=null;previewByMonth.clear();sessionStorage.removeItem('fatcat-team-chosen-v095');updateEvents=[];changeFirstFetch=true;window.__fatcatChangeIDs=[];renderChanges();render();loadDashboard();loadChanges();}
+    if(previous!==value){historyMissing=false;savedMonthIndex=[];dashboard=null;officialDashboard=null;previewByMonth.clear();sessionStorage.removeItem('fatcat-team-chosen-v095');updateEvents=[];changeFirstFetch=true;window.__fatcatChangeIDs=[];renderChanges();render();loadDashboard();loadChanges();}
   });
   if(availableNames.length){
     const select=$('fullname');select.replaceChildren();
