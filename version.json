@@ -1,5 +1,5 @@
 {
-  "version": "1.4.7-C",
+  "version": "1.4.8-C",
   "released": "2026-12-07",
-  "purpose": "iOS standalone header safe-area spacing"
+  "purpose": "iOS PWA non-edge-to-edge status bar / viewport test (方案 B)"
 }

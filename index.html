@@ -2,13 +2,14 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=auto">
 <title>肥貓代請</title>
 <meta name="theme-color" content="#162b4c">
 <link rel="manifest" href="/manifest.webmanifest?v=131">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon-v131.png">
 <link rel="icon" type="image/png" href="/icons/favicon-v131.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<!-- iOS standalone: use an opaque, non-translucent status bar, with content below it. -->
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>if(navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('fatcat-standalone');</script>
 <style>
@@ -286,12 +287,14 @@ header.top .mascot{width:60px;height:60px;overflow:hidden;display:flex;align-ite
 header.top .mascot img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 @media(max-width:560px){header.top{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:12px}header.top .mascot{width:52px;height:52px}}
 
-/* V1.4.7-C: iOS 26 主畫面 Web App 的頂部系統漸層可能蓋到內容。
-   將問候語與操作按鈕整組移至霧化區下方；不是把文字改白或套濾鏡。
-   Safari一般頁面、桌面瀏覽器不套用額外間距。 */
+/* V1.4.8-C 方案 B（iOS 獨立 Web App）：
+   改用 viewport-fit=auto，由 iOS 保留狀態列區域，避免 Web App 內容
+   畫入系統霧化區。移除上一版為了避讓霧化而額外加的 46px。
+   注意：iOS 特定版本可能仍施加系統層效果，需實機驗證。 */
 @media (max-width: 560px){
   html.fatcat-standalone header.top{
-    padding-top:calc(max(12px, env(safe-area-inset-top)) + 46px)!important;
+    padding-top:12px!important;
+    padding-bottom:12px!important;
     background:#162b4c!important;
   }
 }
