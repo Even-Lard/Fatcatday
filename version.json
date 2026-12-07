@@ -1,5 +1,5 @@
 {
-  "version": "1.4.16-C",
+  "version": "1.4.17-C",
   "released": "2026-12-07",
-  "purpose": "fix repeated update prompt; automatic once-per-version idle update; no forced reload during forms"
+  "purpose": "set gacha probabilities R 80%, SR 15%, SSR 5%; preserve existing features"
 }

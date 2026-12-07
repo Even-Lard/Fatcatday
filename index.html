@@ -549,7 +549,7 @@ header.top .brand #hello{order:1;margin:0;font-size:clamp(15px,2.7vw,22px);line-
   </div>
 </div>
 
-<script src="/cats/catalog.js?v=1414"></script>
+<script src="/cats/catalog.js?v=1417"></script>
 <script>
 // 肥貓代請 V0.7：正式表單名單與月曆／順位 API
 // 請求經由 Cloudflare Pages Function /api 代理，不直接跨網域請求 Google Script。
@@ -775,9 +775,9 @@ $('changeHistoryBtn').onclick=openChangeHistory;
 
 // 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
 // V1.4.6-C：手機主畫面即使未關閉，亦定期確認網站程式版本。
-const FATCAT_UI_VERSION='1.4.16-C';
+const FATCAT_UI_VERSION='1.4.17-C';
 let fatcatVersionBusy=false, fatcatAvailableVersion='', fatcatUpdateNavigationStarted=false;
-const FATCAT_UPDATE_ATTEMPT_KEY='fatcat-update-attempt-v1416';
+const FATCAT_UPDATE_ATTEMPT_KEY='fatcat-update-attempt-v1417';
 const fatcatUpdateBanner=document.createElement('div');
 fatcatUpdateBanner.id='fatcatUpdateBanner';
 fatcatUpdateBanner.hidden=true;
@@ -1181,7 +1181,7 @@ async function submitLeaveOrSwap(payload,button){
 function fatcatAvailableCats(){
   const raw=Array.isArray(window.FATCAT_CATALOG)?window.FATCAT_CATALOG:[];
   // 在清單檔載入失敗時仍可抽舊版七隻貓，避免阻礙正常提交成功畫面。
-  const fallback=Array.from({length:7},(_,i)=>({id:i+1,name:['橘貓','賓士貓','短腿貓','三花貓','派大星貓','蜘蛛貓','福利貓'][i],image:'/cats/fatcat_'+(i+1)+'.png',rarity:i>=5?'rare':'normal',weight:1}));
+  const fallback=Array.from({length:9},(_,i)=>({id:i+1,name:['橘虎斑貓','黑白貓','灰棕短腿貓','三花貓','派大喵','蜘蛛喵','芙莉喵','猗窩座喵','炎柱喵'][i],image:'/cats/card_'+(i+1)+'.webp',rarity:[7,9].includes(i+1)?'legendary':[5,6,8].includes(i+1)?'rare':'normal',weight:[7,9].includes(i+1)?2:[5,6,8].includes(i+1)?4:16}));
   const used=new Set();
   const valid=raw.filter(cat=>{
     if(!cat||!Number.isSafeInteger(cat.id)||cat.id<1||used.has(cat.id))return false;
@@ -1561,7 +1561,7 @@ if(!new URLSearchParams(location.search).has('previewCat')&&!isInstalledApp()&&!
 <script>
 // V1.3-C: Web App installs & updates without caching API responses.
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=1416',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=1417',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
 }
 </script>
 </body>
