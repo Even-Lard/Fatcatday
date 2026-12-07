@@ -1,5 +1,5 @@
 {
-  "version": "1.4.15-C",
+  "version": "1.4.16-C",
   "released": "2026-12-07",
-  "purpose": "fix rotating rectangle overflow and jumping horizontal scrollbar; fixed 5px luminous flowing rarity border"
+  "purpose": "fix repeated update prompt; automatic once-per-version idle update; no forced reload during forms"
 }
