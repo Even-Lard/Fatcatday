@@ -395,6 +395,45 @@ let historyLoading=false,historyMissing=false;
 let officialDashboard=null;
 const previewByMonth=new Map();
 const previewCacheLifetime=180000; // 相同月份快取3分鐘，逾時重新讀取快照
+// V1.4.4-C：修改已經寫入請假紀錄，但正式公式/跨月快照不一定同時更新。
+// 用已確認的 POST 回覆保護畫面，不讓延遲快照蓋回舊狀態。
+// 只保存當前開啟頁籤的待同步狀態，不改寫伺服器名額/快照，也不視為核定名額。
+const pendingCalendarEdits=new Map();
+function rememberEditForCalendar(data){
+  if(!data||data.changed===false||!data.before||!data.after)return;
+  const before=data.before,after=data.after;
+  const person=String(data.name||after.name||'').trim();
+  if(!person||!after.date)return;
+  const changedAt=Date.now();
+  if(before.date&&before.date!==after.date){
+    pendingCalendarEdits.set(person+'|'+before.date,{person,date:before.date,expected:'上班',changedAt});
+  }
+  pendingCalendarEdits.set(person+'|'+after.date,{person,date:after.date,expected:String(after.leaveType||'').trim()||'上班',changedAt});
+}
+function visibleDaysWithPending(){
+  const days=currentDays();
+  if(!days.length)return days;
+  const person=cleanName(),observedAt=Date.parse(dashboard?.snapshotAt||'');
+  const isLive=dashboard?.preview!==true;
+  let override=null;
+  const output=days.map(day=>{
+    const key=person+'|'+day.date,edit=pendingCalendarEdits.get(key);
+    if(!edit)return day;
+    // 只接受真正從伺服器重新取得且符合修改內容的資料。
+    // 同一張很舊的快照即使碰巧有相同顯示，也不能代表已同步。
+    if(day.status===edit.expected&&(isLive||(Number.isFinite(observedAt)&&observedAt>=edit.changedAt))){
+      pendingCalendarEdits.delete(key);return day;
+    }
+    if(!override)override=true;
+    return {...day,status:edit.expected,calendarSyncPending:true};
+  });
+  return output;
+}
+function hasPendingForVisibleMonth(){
+  const person=cleanName(),prefix=monthKey(year,month);
+  return [...pendingCalendarEdits.values()].some(e=>e.person===person&&e.date.startsWith(prefix));
+}
+
 let updateEvents=[],changeTeam='all';
 let changeRequestActive=false,lastChangeCheck=0;
 const updatePollInterval=30000;
@@ -622,7 +661,7 @@ function updateArchiveNotice(){
 function render(){
   $('monthTitle').textContent=`${year} 年 ${month} 月`;
   const c=$('cal');c.replaceChildren();
-  const days=currentDays(), lookup=new Map(days.map(day=>[day.date,day]));
+  const days=visibleDaysWithPending(), lookup=new Map(days.map(day=>[day.date,day]));
   for(let i=0;i<new Date(year,month-1,1).getDay();i++){
     const empty=document.createElement('div');empty.className='cell out';c.append(empty);
   }
@@ -663,6 +702,7 @@ function updateMonthStatus(){
     setStatus(ageWarning?'班表更新稍有延遲，稍後再查看。':'');
   }
   else setStatus('');
+  if(hasPendingForVisibleMonth())setStatus('✓ 修改已儲存｜正在等待班表快照同步（畫面暫保留最新修改）');
 }
 function personBox(person,label,me=false){
   const el=document.createElement('div');el.className='person'+(me?' me':'');
@@ -909,6 +949,9 @@ function showGachaSuccess(data){
 function afterSuccessfulEdit(data,kind,requestedDate){
   // 使用後端確認的新日期；不變更正式試算表 E1/L1。
   const editedDate=data.after?.date||requestedDate;
+  if(data.changed!==false&&kind==='editLeave')rememberEditForCalendar(data);
+  // 廢棄修改前已在路上的 GET，避免舊請求最後抵達後覆蓋新結果。
+  pendingRequest++;
   previewByMonth.clear();dashboard=null;officialDashboard=null;
   if(/^\d{4}-\d{2}-\d{2}$/.test(editedDate)){
     const [y,m,d]=editedDate.split('-').map(Number);
@@ -918,12 +961,15 @@ function afterSuccessfulEdit(data,kind,requestedDate){
   loadChanges().catch(()=>{});
   if(data.changed===false){modal('沒有異動','假單內容沒有變更。');return;}
   showGachaSuccess({action:kind,date:editedDate});
-  // 表單紀錄、公式和快照需要重算，背景延後再刷新目前看到的月份。
-  const expectedName=cleanName();
-  [12000,40000].forEach(delay=>setTimeout(()=>{
-    if(cleanName()!==expectedName)return;
+  // 後端快照是每 10 分鐘定期重算，不能只在 12/40 秒碰運氣。
+  // 每輪保護已確認的修改結果；僅在後端資料真的追上後撤掉保護。
+  const expectedName=cleanName(),editRequestId=window.__fatcatEditRefreshId=(window.__fatcatEditRefreshId||0)+1;
+  [12000,40000,90000,180000,360000,660000].forEach(delay=>setTimeout(()=>{
+    if(cleanName()!==expectedName||window.__fatcatEditRefreshId!==editRequestId)return;
     previewByMonth.clear();officialDashboard=null;
-    loadVisibleMonth().catch(()=>{});loadChanges().catch(()=>{});
+    if(serverMonth===monthKey(year,month))loadDashboard().catch(()=>{});
+    else loadVisibleMonth().catch(()=>{});
+    loadChanges().catch(()=>{});
   },delay));
 }
 // 調假：選自己 O 日，再選同月份對方 O 日；原因必填。
