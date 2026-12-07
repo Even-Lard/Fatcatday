@@ -34,8 +34,8 @@ a{text-decoration:none}
 .monthNav{display:flex;align-items:center;gap:8px}
 .monthNav button{width:34px;height:34px;border-radius:11px;border:0;background:#f2f5fb;color:var(--ink)}
 .monthNav b{min-width:102px;text-align:center;font-size:15px}
-.archiveBar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-1px 0 12px;flex-wrap:wrap}
-.archiveBtn,.archiveToday{border:1px solid #d8e3f5;background:#eff4ff;color:#284b90;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:700}
+.archiveBar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:-1px 0 12px;flex-wrap:wrap}
+.archiveToday{border:1px solid #d8e3f5;background:#eff4ff;color:#284b90;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:700}
 .archiveToday{background:#fff;color:#51647e}
 .archiveNotice{padding:11px 13px;margin-bottom:12px;border-radius:12px;background:#fff6e9;border:1px solid #f5dfb8;color:#855625;font-size:12px;line-height:1.65}
 .archiveNotice[hidden]{display:none}
@@ -322,7 +322,6 @@ header.top .mascot img{display:block;width:100%;height:100%;object-fit:cover;bor
       </div>
 
       <div class="archiveBar">
-        <button type="button" id="archiveBtn" class="archiveBtn">▦ 查看已保存月份</button>
         <button type="button" id="todayBtn" class="archiveToday">回到本月</button>
       </div>
       <div id="archiveNotice" class="archiveNotice" hidden role="status"></div>
@@ -389,7 +388,6 @@ let settings={};try{settings=JSON.parse(localStorage.getItem(storageKey)||'{}')}
 let availableNames=[];
 let dashboard=null;
 let historyLoading=false,historyMissing=false;
-let savedMonthIndex=[];
 let officialDashboard=null;
 const previewByMonth=new Map();
 const previewCacheLifetime=180000; // 相同月份快取3分鐘，逾時重新讀取快照
@@ -576,43 +574,12 @@ function goMonth(y,m){
   selected=dateKey(year,month,Math.min(preferredDay,new Date(year,month,0).getDate()));
   historyMissing=false;render();loadVisibleMonth();
 }
-async function openArchivePicker(){
-  modal('已保存的月份','',null);
-  const area=$('modalBody');area.replaceChildren();
-  const intro=document.createElement('p');intro.textContent='只列出真實保存的班表月份，不使用現在的班表推算過去。';area.append(intro);
-  const loading=document.createElement('p');loading.className='subtle';loading.textContent='正在查詢已保存月份…';area.append(loading);
-  $('save').hidden=true;
-  try{
-    const data=await api('snapshotIndex',cleanName());
-    savedMonthIndex=Array.isArray(data.months)?data.months:[];
-    if(!$('overlay').classList.contains('open')||$('modalTitle').textContent!=='已保存的月份')return;
-    loading.remove();
-    if(!savedMonthIndex.length){
-      const empty=document.createElement('p');empty.textContent='尚未找到你的歷史月份快照。';area.append(empty);return;
-    }
-    const select=document.createElement('select');select.setAttribute('aria-label','選擇已保存月份');
-    for(const item of savedMonthIndex){
-      const option=document.createElement('option');option.value=monthKey(item.year,item.month);
-      option.textContent=`${item.year} 年 ${item.month} 月`;
-      if(item.year===year&&item.month===month)option.selected=true;
-      select.append(option);
-    }
-    area.append(select);
-    const pick=document.createElement('button');pick.type='button';pick.className='archivePick';
-    pick.textContent='前往這個月份';pick.style.cssText='width:100%;border:0;border-radius:12px;background:#3663c3;color:white;padding:12px;margin-top:12px;font-weight:700';
-    pick.onclick=()=>{
-      const parts=select.value.split('-').map(Number);$('overlay').classList.remove('open');goMonth(parts[0],parts[1]);
-    };area.append(pick);
-    const note=document.createElement('p');note.className='subtle';note.textContent=`找到 ${savedMonthIndex.length} 個已保存月份。沒有列出的月份代表尚無可用歷史快照。`;area.append(note);
-  }catch(err){loading.textContent='無法取得月份索引：'+err.message;}
-}
-$('archiveBtn').onclick=()=>{if(!cleanName()){setStatus('請先設定正式姓名。','error');return;}openArchivePicker()};
 $('todayBtn').onclick=()=>goMonth(todayYear,todayMonth);
 function updateArchiveNotice(){
   const n=$('archiveNotice');if(!n)return;
   const historical=monthKey(year,month)<monthKey(todayYear,todayMonth);
   if(historyMissing){
-    n.hidden=false;n.textContent=`${year} 年 ${month} 月沒有已保存的歷史班表。為避免顯示不正確資料，本月不會以目前班表補算。請使用「查看已保存月份」切換。`;
+    n.hidden=false;n.textContent=`${year} 年 ${month} 月沒有已保存的歷史班表。為避免顯示不正確資料，本月不會以目前班表補算。可用左右箭頭切換其他月份。`;
   }else if(historical&&hasCalendar()){
     n.hidden=false;n.textContent=`歷史快照｜${year} 年 ${month} 月。這是當時保存的班表狀態，不保證包含之後補登的異動；僅供查閱，不作為請假名額依據。`;
   }else n.hidden=true;
@@ -707,7 +674,7 @@ async function loadVisibleMonth(){
     if(req!==pendingRequest)return;
     if(data.year!==requestedYear||data.month!==requestedMonth||!Array.isArray(data.calendar)||data.verified!==false||data.preview!==true)throw new Error('預覽資料格式異常');
     // 避免無意間把未認證名額開放：前端再次強制禁用請假。
-    data.calendar=data.calendar.map(x=>({...x,available:null,capacityLabel:'未核對',canRequestLeave:false}));
+    data.calendar=data.calendar.map(x=>({...x,status:String(x.status||'').trim()||'上班',available:null,capacityLabel:'未核對',canRequestLeave:false}));
     historyMissing=false;previewByMonth.set(key,{data,at:Date.now()});dashboard=data;render();updateMonthStatus();
   }catch(err){
     if(req!==pendingRequest)return;
@@ -748,7 +715,7 @@ function showSettings(){
     const previous=cleanName();
     settings={...settings,name:value,nick:$('nickname').value.trim(),email:''};
     localStorage.setItem(storageKey,JSON.stringify(settings));displayName();
-    if(previous!==value){historyMissing=false;savedMonthIndex=[];dashboard=null;officialDashboard=null;previewByMonth.clear();sessionStorage.removeItem('fatcat-team-chosen-v095');updateEvents=[];changeFirstFetch=true;window.__fatcatChangeIDs=[];renderChanges();render();loadDashboard();loadChanges();}
+    if(previous!==value){historyMissing=false;dashboard=null;officialDashboard=null;previewByMonth.clear();sessionStorage.removeItem('fatcat-team-chosen-v095');updateEvents=[];changeFirstFetch=true;window.__fatcatChangeIDs=[];renderChanges();render();loadDashboard();loadChanges();}
   });
   if(availableNames.length){
     const select=$('fullname');select.replaceChildren();
