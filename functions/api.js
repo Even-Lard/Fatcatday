@@ -7,11 +7,17 @@ export async function onRequestGet({request}){
   const url=new URL(request.url);
   const action=url.searchParams.get('action')||'options';
   const name=(url.searchParams.get('name')||'').trim();
-  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.0.5C',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves','updatesHistory','snapshotIndex']});
-  if(!['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves','updatesHistory','snapshotIndex'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
+  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.0.5C',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves','updatesHistory','editHistory','snapshotIndex']});
+  if(!['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves','updatesHistory','editHistory','snapshotIndex'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
   if(action!=='options'&&(!name||name.length>50))return reply({success:false,error:'請提供正式姓名'},400);
   const upstream=new URL(GOOGLE_API);upstream.searchParams.set('action',action);
   if(action!=='options')upstream.searchParams.set('name',name);
+  if(action==='editHistory'){
+    for(const k of ['scope','offset','limit']){
+      const value=url.searchParams.get(k);
+      if(value!==null)upstream.searchParams.set(k,value);
+    }
+  }
   if(action==='updatesHistory'){
     for(const k of ['scope','team','offset','limit']){
       const value=url.searchParams.get(k);

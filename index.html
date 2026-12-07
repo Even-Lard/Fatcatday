@@ -239,6 +239,10 @@ a{text-decoration:none}
 .refreshBtn:disabled{opacity:.65;cursor:progress}
 .refreshBtn.refreshing::first-letter{font-weight:900}
 .changeHistoryBtn{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;background:#e9f3f6;color:#17617a;padding:10px;font-size:13px;font-weight:750}
+.auditTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 12px}
+.auditTabs button{border:1px solid #dce5f2;background:#f3f6fb;color:#50647e;padding:11px 6px;border-radius:10px;font-size:13px;font-weight:750}
+.auditTabs button.active{background:#e7efff;border-color:#8eacdf;color:#284f92}
+.auditDiff{font-size:12px;margin-top:5px;color:#475c78;line-height:1.6}
 .historyToolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 14px}
 .historyToolbar select{width:100%;min-width:0;background:#f4f7fc;border:1px solid #dce5f2;border-radius:10px;padding:10px;font-size:13px}
 .historyRow{padding:12px 0;border-bottom:1px solid #e6edf6}
@@ -470,7 +474,7 @@ document.querySelectorAll('#changeTabs button').forEach(b=>b.onclick=()=>{
 
 
 // 全部異動紀錄：以班表日期分「本月以後」／「上月以前」，不是依偵測時間。
-let historyScope='current', historyTeam='all', historyOffset=0, historyBusy=false;
+let historyScope='current', historyTeam='all', historyOffset=0, historyBusy=false, historyView='changes';
 const HISTORY_PAGE_SIZE=60;
 function formatHistoryTime(iso){
   const d=new Date(iso);
@@ -480,21 +484,38 @@ async function loadHistoryPage(append=false){
   if(historyBusy)return;
   historyBusy=true;
   const el=$('historyList'),btn=$('historyLoadMore');
+  if(!el||!btn){historyBusy=false;return;}
+  const view=historyView;
   if(!append){historyOffset=0;el.replaceChildren()}
-  btn.disabled=true;btn.textContent='正在讀取紀錄…';
+  btn.disabled=true;btn.hidden=false;btn.textContent='正在讀取紀錄…';
   try{
-    const q=new URLSearchParams({action:'updatesHistory',name:cleanName(),scope:historyScope,team:historyTeam,offset:String(historyOffset),limit:String(HISTORY_PAGE_SIZE)});
+    const params={action:view==='edits'?'editHistory':'updatesHistory',name:cleanName(),scope:historyScope,offset:String(historyOffset),limit:String(view==='edits'?30:HISTORY_PAGE_SIZE)};
+    if(view==='changes')params.team=historyTeam;
+    const q=new URLSearchParams(params);
     const response=await fetch('/api?'+q,{cache:'no-store',headers:{Accept:'application/json'}});
     const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||'讀取失敗');
+    if(historyView!==view||!$('historyList'))return;
     const events=data.events||[];
-    if(!append&&!events.length){const msg=document.createElement('p');msg.className='subtle';msg.textContent='這個範圍暫無異動紀錄';el.append(msg)}
+    if(!append&&!events.length){const msg=document.createElement('p');msg.className='subtle';msg.textContent='這個範圍暫無紀錄';el.append(msg)}
     for(const e of events){
       const row=document.createElement('div');row.className='historyRow';
       const headline=document.createElement('b');
-      const before=SYMBOL[e.before]||e.before||'上班',after=SYMBOL[e.after]||e.after||'上班';
-      headline.textContent=`${e.team?e.team+'班 · ':''}${e.name}｜${String(e.kind||'').startsWith('修改')?e.kind:before+' → '+after}`;
-      row.append(headline);
-      const d=document.createElement('small');d.textContent=`班表日期：${e.date}　系統偵測：${formatHistoryTime(e.detectedAt)}`;row.append(d);el.append(row);
+      if(view==='edits'){
+        headline.textContent=`${e.name}｜假單修改`;
+        const diff=document.createElement('div');diff.className='auditDiff';
+        const parts=[];
+        if(e.beforeDate!==e.afterDate)parts.push(`日期：${e.beforeDate||'—'} → ${e.afterDate||'—'}`);
+        if(e.beforeType!==e.afterType)parts.push(`假別：${SYMBOL[e.beforeType]||e.beforeType||'—'} → ${SYMBOL[e.afterType]||e.afterType||'—'}`);
+        diff.textContent=parts.join('；')||'調假對象／原因等其他欄位有修改';
+        row.append(headline,diff);
+        const d=document.createElement('small');d.textContent=`修改時間：${formatHistoryTime(e.editedAt)}　來源列：${e.row||'—'}`;row.append(d);
+      }else{
+        const before=SYMBOL[e.before]||e.before||'上班',after=SYMBOL[e.after]||e.after||'上班';
+        headline.textContent=`${e.team?e.team+'班 · ':''}${e.name}｜${String(e.kind||'').startsWith('修改')?e.kind:before+' → '+after}`;
+        row.append(headline);
+        const d=document.createElement('small');d.textContent=`班表日期：${e.date}　系統偵測：${formatHistoryTime(e.detectedAt)}`;row.append(d);
+      }
+      el.append(row);
     }
     historyOffset+=events.length;
     btn.hidden=!data.hasMore;btn.disabled=false;btn.textContent='載入更多紀錄';
@@ -502,13 +523,17 @@ async function loadHistoryPage(append=false){
   finally{historyBusy=false;}
 }
 function openChangeHistory(){
-  modal('班表異動紀錄','');
+  modal('班表／假單異動歷史','');
   $('save').hidden=true;
   const body=$('modalBody');body.replaceChildren();
-  const help=document.createElement('p');help.className='subtle';help.textContent='依班表日期查詢｜保留歷史異動，不影響假單';body.append(help);
+  const help=document.createElement('p');help.className='subtle';help.textContent='班表通知與網站修改稽核分開保存；不影響原始假單及提交時間';body.append(help);
+  const tabs=document.createElement('div');tabs.className='auditTabs';
+  const changes=document.createElement('button');changes.type='button';changes.textContent='班表異動通知';
+  const edits=document.createElement('button');edits.type='button';edits.textContent='假單修改紀錄';
+  tabs.append(changes,edits);body.append(tabs);
   const toolbar=document.createElement('div');toolbar.className='historyToolbar';
   const scope=document.createElement('select');scope.id='historyScope';
-  scope.add(new Option('本月以後（含下月）','current'));scope.add(new Option('上月以前','past'));
+  scope.add(new Option('本月以後','current'));scope.add(new Option('上月以前','past'));
   scope.value=historyScope;
   const team=document.createElement('select');team.id='historyTeam';
   team.add(new Option('全部班別','all'));team.add(new Option('A 班','A'));team.add(new Option('B 班','B'));
@@ -516,10 +541,20 @@ function openChangeHistory(){
   toolbar.append(scope,team);body.append(toolbar);
   const list=document.createElement('div');list.id='historyList';body.append(list);
   const more=document.createElement('button');more.id='historyLoadMore';more.className='historyLoadMore';more.textContent='載入更多紀錄';body.append(more);
+  const selectView=view=>{
+    historyView=view;historyOffset=0;
+    changes.classList.toggle('active',view==='changes');
+    edits.classList.toggle('active',view==='edits');
+    team.hidden=view==='edits';
+    scope.options[0].text=view==='edits'?'本月修改':'本月以後';
+    scope.options[1].text=view==='edits'?'上月以前修改':'上月以前';
+    historyBusy=false;loadHistoryPage();
+  };
+  changes.onclick=()=>selectView('changes');edits.onclick=()=>selectView('edits');
   scope.onchange=()=>{historyScope=scope.value;loadHistoryPage()};
   team.onchange=()=>{historyTeam=team.value;loadHistoryPage()};
   more.onclick=()=>loadHistoryPage(true);
-  loadHistoryPage();
+  selectView(historyView);
 }
 $('changeHistoryBtn').onclick=openChangeHistory;
 
