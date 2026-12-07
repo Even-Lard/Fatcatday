@@ -344,6 +344,43 @@ header.top .brand #hello{order:1;margin:0;font-size:clamp(15px,2.7vw,22px);line-
 .gachaStage .gachaGlow{z-index:0;opacity:.35!important;filter:blur(10px)}
 .gachaStage .gachaSpark{opacity:.65;max-width:12px;max-height:12px}
 .gachaStage .gachaRarity{letter-spacing:.06em}
+
+/* V1.4.13-C: Full-art card gacha. Do NOT overlay rank/name or blur the card. */
+.gachaStage.gachaCardStage{
+  --card-accent:#a2b5d6;
+  position:relative;isolation:isolate;box-sizing:border-box;
+  width:100%;max-width:100%;min-height:0;
+  padding:10px!important;margin:10px auto 4px;
+  overflow:hidden;border-radius:17px;display:block;
+  background:linear-gradient(145deg,#eaf0fa,#f9fbff)!important;
+  border:1px solid #d4deee;
+}
+.gachaCardStage[data-rarity="rare"]{--card-accent:#9855eb;background:linear-gradient(135deg,#e4d4ff,#f5edff 55%,#ddd3ff)!important;border-color:#a06be1;box-shadow:0 0 0 1px #b48cf2,0 5px 23px #8c42d940}
+.gachaCardStage[data-rarity="legendary"]{--card-accent:#e8ae35;background:linear-gradient(135deg,#fce19a,#fff4cc 55%,#f6d477)!important;border-color:#e5b74a;box-shadow:0 0 0 1px #f1d378,0 7px 27px #d99c374d}
+.gachaCardStage::before{content:'';position:absolute;inset:-55%;border-radius:50%;z-index:0;pointer-events:none;opacity:0;background:conic-gradient(transparent 0deg,var(--card-accent) 38deg,transparent 75deg,transparent 180deg,var(--card-accent) 218deg,transparent 255deg);}
+.gachaCardStage[data-rarity="rare"]::before,.gachaCardStage[data-rarity="legendary"]::before{opacity:.42;animation:fatcatCardAura 7s linear infinite}
+.gachaCardStage::after{content:'';position:absolute;inset:5px;border:1px solid var(--card-accent);border-radius:12px;z-index:2;pointer-events:none;opacity:.32}
+.gachaCardStage[data-rarity="rare"]::after{animation:fatcatCardFrameGlow 2.8s ease-in-out infinite}
+.gachaCardStage[data-rarity="legendary"]::after{border-width:2px;animation:fatcatCardFrameGlow 2.2s ease-in-out infinite}
+.gachaStage.gachaCardStage .gachaCat.gachaCard{
+ display:block!important;position:relative;z-index:1;
+ box-sizing:border-box;width:100%!important;max-width:100%!important;
+ height:auto!important;max-height:none!important;
+ aspect-ratio:1400/788;object-fit:contain;margin:0!important;
+ border-radius:10px;box-shadow:0 4px 15px #1d294b29;
+ filter:none!important;-webkit-filter:none!important;
+ image-rendering:auto;backface-visibility:visible;-webkit-backface-visibility:visible;
+ animation:fatcatCardIn .55s cubic-bezier(.2,.8,.2,1) both!important;
+}
+.gachaCardStage[data-rarity="rare"] .gachaCat.gachaCard{animation:fatcatCardInSR .75s cubic-bezier(.2,.8,.2,1) both!important}
+.gachaCardStage[data-rarity="legendary"] .gachaCat.gachaCard{animation:fatcatCardInSSR .95s cubic-bezier(.2,.8,.2,1) both!important}
+@keyframes fatcatCardIn{from{opacity:0;transform:translateY(9px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes fatcatCardInSR{0%{opacity:0;transform:translateY(18px) scale(.92)}65%{opacity:1;transform:translateY(-3px) scale(1.016)}100%{opacity:1;transform:none}}
+@keyframes fatcatCardInSSR{0%{opacity:0;transform:translateY(21px) scale(.88)}65%{opacity:1;transform:translateY(-4px) scale(1.02)}100%{opacity:1;transform:none}}
+@keyframes fatcatCardAura{to{transform:rotate(360deg)}}
+@keyframes fatcatCardFrameGlow{0%,100%{opacity:.25}50%{opacity:.9;box-shadow:inset 0 0 18px var(--card-accent)}}
+@media(max-width:380px){.gachaStage.gachaCardStage{padding:7px!important;border-radius:13px}.gachaCardStage::after{inset:3px}}
+@media(prefers-reduced-motion:reduce){.gachaCardStage::before,.gachaCardStage::after,.gachaStage.gachaCardStage .gachaCat.gachaCard{animation:none!important}}
 </style>
 </head>
 <body>
@@ -438,7 +475,7 @@ header.top .brand #hello{order:1;margin:0;font-size:clamp(15px,2.7vw,22px);line-
   </div>
 </div>
 
-<script src="/cats/catalog.js?v=1411"></script>
+<script src="/cats/catalog.js?v=1413"></script>
 <script>
 // 肥貓代請 V0.7：正式表單名單與月曆／順位 API
 // 請求經由 Cloudflare Pages Function /api 代理，不直接跨網域請求 Google Script。
@@ -662,7 +699,7 @@ $('changeHistoryBtn').onclick=openChangeHistory;
 
 // 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
 // V1.4.6-C：手機主畫面即使未關閉，亦定期確認網站程式版本。
-const FATCAT_UI_VERSION='1.4.12-C';
+const FATCAT_UI_VERSION='1.4.13-C';
 let fatcatVersionBusy=false, fatcatAvailableVersion='', fatcatLastUpdatePrompt='';
 const fatcatUpdateBanner=document.createElement('div');
 fatcatUpdateBanner.id='fatcatUpdateBanner';
@@ -1064,29 +1101,20 @@ function fatcatRenderGacha(cat,data,{preview=false}={}){
   const kind=data.action==='submitSwap'||data.action==='editSwap'?'調假':'請假';
   modal(preview?'肥貓出場特效預覽':edited?'修改成功！':'請假成功！','');$('save').hidden=true;
   const c=$('modalBody');
-  const stage=document.createElement('div');stage.className='gachaStage';stage.dataset.rarity=rarity;
-  const glow=document.createElement('div');glow.className='gachaGlow';stage.append(glow);
-  if(rarity!=='normal'){
-    const colors=rarity==='legendary'?['#ffd158','#fff6ba','#ff9d3d']:['#b779ff','#8dd1ff','#ffffff'];
-    for(let i=0;i<18;i++){
-      const sparkle=document.createElement('span');sparkle.className='gachaSpark';
-      const angle=i*Math.PI*2/18,rad=30+(i%3)*5;
-      sparkle.style.setProperty('--sx',(50+Math.cos(angle)*rad)+'%');
-      sparkle.style.setProperty('--sy',(47+Math.sin(angle)*rad*.72)+'%');
-      sparkle.style.setProperty('--ss',(8+(i%4)*4)+'px');
-      sparkle.style.setProperty('--sc',colors[i%colors.length]);
-      sparkle.style.setProperty('--sd',(1.3+(i%5)*.26)+'s');
-      sparkle.style.setProperty('--delay',(-i*.14)+'s');stage.append(sparkle);
-    }
-  }
-  const rarityTag=document.createElement('p');rarityTag.className='gachaRarity';
-  rarityTag.textContent=cat.rank||({normal:'R',rare:'SR',legendary:'SSR'}[rarity]||'R');
-  stage.append(rarityTag);
-  const img=new Image();img.className='gachaCat';img.alt=String(cat.name||'肥貓抽卡角色');
-  img.src=cat.image;
-  img.onerror=()=>{img.style.display='none';const missing=document.createElement('p');missing.textContent='🐱 圖片尚未上傳，請檢查 '+cat.image;missing.className='gachaNote';stage.append(missing)};
-  const catName=document.createElement('p');catName.className='gachaCatName';catName.textContent=String(cat.name||'肥貓');
-  stage.append(img,catName);c.append(stage);
+  // Artwork is a complete 16:9 collectible card: badge and name are already inside the image.
+  const stage=document.createElement('div');
+  stage.className='gachaStage gachaCardStage';stage.dataset.rarity=rarity;
+  const img=new Image();
+  img.className='gachaCat gachaCard';
+  img.alt=String(cat.name||'肥貓')+' '+(cat.rank||({normal:'R',rare:'SR',legendary:'SSR'}[rarity]||'R'))+' 收藏卡';
+  img.decoding='async';img.src=cat.image;
+  img.onerror=()=>{
+    img.style.display='none';
+    const missing=document.createElement('p');missing.className='gachaNote';
+    missing.textContent='🐱 收藏卡圖片無法讀取：'+cat.image;
+    stage.append(missing);
+  };
+  stage.append(img);c.append(stage);
   const summary=document.createElement('p');summary.className='gachaDone';
   summary.textContent=preview?'這是動畫預覽，沒有送出或修改假單':edited?(kind+'修改完成｜'+(data.date||'')):(kind+'已送出｜'+(data.date||''));
   const note=document.createElement('p');note.className='gachaNote';
@@ -1422,7 +1450,7 @@ if(!new URLSearchParams(location.search).has('previewCat')&&!isInstalledApp()&&!
 <script>
 // V1.3-C: Web App installs & updates without caching API responses.
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=1411',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=1413',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
 }
 </script>
 </body>
