@@ -202,6 +202,30 @@ a{text-decoration:none}
 .gachaDone{text-align:center;font-weight:800;font-size:17px!important;color:#244b94}
 .gachaNote{text-align:center;color:#8490a6;font-size:13px!important}
 @keyframes gachaPop{from{opacity:0;transform:scale(.7) rotate(-8deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+
+/* V1.4.10-C｜可擴充貓咪抽卡：普通／稀有／傳說三級登場 */
+.gachaStage{position:relative;isolation:isolate;overflow:hidden;text-align:center;padding:12px 8px 4px;border-radius:18px;background:#f6f9ff;min-height:276px;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.gachaStage .gachaCat{position:relative;z-index:2;width:min(240px,77%);max-height:240px;margin:8px auto;filter:drop-shadow(0 9px 9px #283d6229)}
+.gachaStage[data-rarity="normal"] .gachaCat{animation:gachaPop .48s cubic-bezier(.18,1.3,.4,1) both}
+.gachaStage[data-rarity="rare"]{background:radial-gradient(ellipse at 50% 48%,#e7d5ff 0%,#f6edff 47%,#edf5ff 100%);box-shadow:inset 0 0 0 1px #d8c8fa}
+.gachaStage[data-rarity="legendary"]{background:radial-gradient(ellipse at 50% 44%,#fff4bb 0%,#fff8df 45%,#ffeec5 100%);box-shadow:inset 0 0 0 1px #f4d184}
+.gachaStage[data-rarity="rare"] .gachaCat,.gachaStage[data-rarity="legendary"] .gachaCat{animation:gachaRareEntrance .95s cubic-bezier(.18,.88,.24,1.13) both}
+.gachaStage[data-rarity="legendary"] .gachaCat{animation-duration:1.2s}
+.gachaGlow{position:absolute;z-index:0;left:50%;top:47%;width:230px;height:230px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;opacity:0}
+.gachaStage[data-rarity="rare"] .gachaGlow,.gachaStage[data-rarity="legendary"] .gachaGlow{opacity:1;animation:gachaGlowPulse 3s ease-in-out infinite}
+.gachaStage[data-rarity="rare"] .gachaGlow{background:conic-gradient(from 35deg,#cda8ff88,#ffffff00,#81bfff80,#ffffff00,#cda8ff88);filter:blur(16px)}
+.gachaStage[data-rarity="legendary"] .gachaGlow{background:conic-gradient(from 35deg,#ffb830a6,#ffffff00,#ffe894b0,#ffffff00,#ffb830a6);filter:blur(13px)}
+.gachaRarity{position:relative;z-index:3;font-size:12px!important;font-weight:850;letter-spacing:2px;border-radius:100px;padding:6px 15px;margin:4px 0 0!important}
+.gachaStage[data-rarity="normal"] .gachaRarity{color:#5d718d;background:#e6eef9}
+.gachaStage[data-rarity="rare"] .gachaRarity{color:#7732be;background:#fff;border:1px solid #dbbafc;box-shadow:0 3px 12px #ae76ed36}
+.gachaStage[data-rarity="legendary"] .gachaRarity{color:#956008;background:#fffbe9;border:1px solid #e8c36c;box-shadow:0 3px 12px #edb23c50}
+.gachaCatName{position:relative;z-index:2;font-weight:850;font-size:17px!important;color:#263e67;margin:7px 0 0!important}
+.gachaSpark{position:absolute;z-index:1;left:var(--sx);top:var(--sy);width:var(--ss);height:var(--ss);background:var(--sc);clip-path:polygon(50% 0,61% 38%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 38%);pointer-events:none;animation:gachaSparkle var(--sd) ease-in-out infinite;animation-delay:var(--delay)}
+@keyframes gachaRareEntrance{0%{opacity:0;transform:translateY(28px) scale(.36) rotate(-18deg);filter:blur(9px)}55%{opacity:1;transform:translateY(-13px) scale(1.1) rotate(6deg);filter:blur(0)}75%{transform:translateY(4px) scale(.97) rotate(-3deg)}100%{opacity:1;transform:none;filter:drop-shadow(0 9px 9px #283d6229)}}
+@keyframes gachaGlowPulse{0%,100%{transform:translate(-50%,-50%) scale(.93) rotate(0);opacity:.55}50%{transform:translate(-50%,-50%) scale(1.13) rotate(22deg);opacity:1}}
+@keyframes gachaSparkle{0%,100%{transform:scale(.4) rotate(0);opacity:0}40%{opacity:1}70%{transform:scale(1.35) rotate(120deg);opacity:.85}}
+@media(prefers-reduced-motion:reduce){.gachaStage .gachaCat,.gachaStage .gachaGlow,.gachaStage .gachaSpark{animation:none!important;filter:none!important}.gachaStage .gachaSpark{opacity:.8}}
+
 .myLeavesBtn{display:block;width:100%;margin:12px 0 5px;padding:14px;border:1px solid #116d81;border-radius:12px;background:#087d90;color:#fff;font-size:16px;font-weight:750;cursor:pointer;box-shadow:0 3px 10px #087d9020}.myLeavesBtn:hover{background:#066e81}.myLeavesBtn:focus-visible{outline:3px solid #7dd3e4;outline-offset:2px}
 .cRecord{padding:12px 0;border-bottom:1px solid #e4eaf5;display:flex;gap:12px;align-items:center;justify-content:space-between}
 .cRecord strong{font-size:15px}.cRecord small{display:block;color:#7a8aa6;margin-top:4px}.cRecord button{border:1px solid #b3c5ea;color:#315a9b;border-radius:10px;padding:9px 12px;background:white;cursor:pointer}
@@ -402,6 +426,7 @@ header.top .brand #hello{order:1;margin:0;font-size:clamp(15px,2.7vw,22px);line-
   </div>
 </div>
 
+<script src="/cats/catalog.js?v=1410"></script>
 <script>
 // 肥貓代請 V0.7：正式表單名單與月曆／順位 API
 // 請求經由 Cloudflare Pages Function /api 代理，不直接跨網域請求 Google Script。
@@ -977,23 +1002,73 @@ async function submitLeaveOrSwap(payload,button){
     button.parentNode.insertBefore(err,button);
   }finally{submitBusy=false;}
 }
-function showGachaSuccess(data){
-  // 成功新增請假、調假，或成功修改有實際異動的假單，都抽七隻肥貓之一。
-  const index=Math.floor(Math.random()*7)+1;
+function fatcatAvailableCats(){
+  const raw=Array.isArray(window.FATCAT_CATALOG)?window.FATCAT_CATALOG:[];
+  // 在清單檔載入失敗時仍可抽舊版七隻貓，避免阻礙正常提交成功畫面。
+  const fallback=Array.from({length:7},(_,i)=>({id:i+1,name:'肥貓 '+(i+1),image:'/cats/fatcat_'+(i+1)+'.png',rarity:i>=5?'rare':'normal',weight:1}));
+  const used=new Set();
+  const valid=raw.filter(cat=>{
+    if(!cat||!Number.isSafeInteger(cat.id)||cat.id<1||used.has(cat.id))return false;
+    if(typeof cat.image!=='string'||!/^\/cats\/[a-zA-Z0-9_./-]+\.(png|webp|jpg|jpeg)$/i.test(cat.image)||cat.image.includes('..'))return false;
+    if(!['normal','rare','legendary'].includes(cat.rarity)||!Number.isFinite(cat.weight)||cat.weight<=0)return false;
+    used.add(cat.id);return true;
+  });
+  return valid.length?valid:fallback;
+}
+function fatcatDrawCat(){
+  const cats=fatcatAvailableCats(),sum=cats.reduce((n,c)=>n+c.weight,0);
+  let ticket=Math.random()*sum;
+  for(const cat of cats){ticket-=cat.weight;if(ticket<0)return cat;}
+  return cats[cats.length-1];
+}
+function fatcatRenderGacha(cat,data,{preview=false}={}){
+  const rarity=cat.rarity;
   const edited=data.action==='editLeave'||data.action==='editSwap';
   const kind=data.action==='submitSwap'||data.action==='editSwap'?'調假':'請假';
-  modal(edited?'修改成功！':'請假成功！','');$('save').hidden=true;
+  modal(preview?'肥貓出場特效預覽':edited?'修改成功！':'請假成功！','');$('save').hidden=true;
   const c=$('modalBody');
-  const img=new Image();img.className='gachaCat';img.alt='肥貓抽卡角色';
-  img.src='cats/fatcat_'+index+'.png';
-  const text=document.createElement('p');text.className='gachaDone';
-  text.textContent=edited?(kind+'修改完成｜'+(data.date||'')):(kind+'已送出｜'+data.date);
+  const stage=document.createElement('div');stage.className='gachaStage';stage.dataset.rarity=rarity;
+  const glow=document.createElement('div');glow.className='gachaGlow';stage.append(glow);
+  if(rarity!=='normal'){
+    const colors=rarity==='legendary'?['#ffd158','#fff6ba','#ff9d3d']:['#b779ff','#8dd1ff','#ffffff'];
+    for(let i=0;i<18;i++){
+      const sparkle=document.createElement('span');sparkle.className='gachaSpark';
+      const angle=i*Math.PI*2/18,rad=30+(i%3)*5;
+      sparkle.style.setProperty('--sx',(50+Math.cos(angle)*rad)+'%');
+      sparkle.style.setProperty('--sy',(47+Math.sin(angle)*rad*.72)+'%');
+      sparkle.style.setProperty('--ss',(8+(i%4)*4)+'px');
+      sparkle.style.setProperty('--sc',colors[i%colors.length]);
+      sparkle.style.setProperty('--sd',(1.3+(i%5)*.26)+'s');
+      sparkle.style.setProperty('--delay',(-i*.14)+'s');stage.append(sparkle);
+    }
+  }
+  const rarityTag=document.createElement('p');rarityTag.className='gachaRarity';
+  rarityTag.textContent=rarity==='legendary'?'✦ 傳說喵喵 ✦':rarity==='rare'?'✦ 稀有喵喵 ✦':'肥貓登場';
+  stage.append(rarityTag);
+  const img=new Image();img.className='gachaCat';img.alt=String(cat.name||'肥貓抽卡角色');
+  img.src=cat.image;
+  img.onerror=()=>{img.style.display='none';const missing=document.createElement('p');missing.textContent='🐱 圖片尚未上傳，請檢查 '+cat.image;missing.className='gachaNote';stage.append(missing)};
+  const catName=document.createElement('p');catName.className='gachaCatName';catName.textContent=String(cat.name||'肥貓');
+  stage.append(img,catName);c.append(stage);
+  const summary=document.createElement('p');summary.className='gachaDone';
+  summary.textContent=preview?'這是動畫預覽，沒有送出或修改假單':edited?(kind+'修改完成｜'+(data.date||'')):(kind+'已送出｜'+(data.date||''));
   const note=document.createElement('p');note.className='gachaNote';
-  note.textContent=edited?'修改已寫入，班表同步中':'班表更新中；可從「修改假別／日期」查看';
-  c.append(img,text,note);
+  note.textContent=preview?'可直接關閉；抽卡機率不受預覽影響':edited?'修改已寫入，班表同步中':'班表更新中；可從「修改假別／日期」查看';
+  c.append(summary,note);
   const close=document.createElement('button');close.type='button';close.className='bigSubmit';close.textContent='完成';
   close.onclick=()=>{$('overlay').classList.remove('open')};c.append(close);
 }
+function showGachaSuccess(data){
+  // 僅在後端已確認成功，且真的有變更時才觸發抽卡。
+  fatcatRenderGacha(fatcatDrawCat(),data);
+}
+// 測試方式：網站網址加 ?previewCat=6，僅預覽動畫，不會送出請假。
+function fatcatPreviewCat(id){
+  const cat=fatcatAvailableCats().find(c=>c.id===Number(id));
+  if(cat)fatcatRenderGacha(cat,{action:'submitLeave',date:''},{preview:true});
+}
+window.fatcatPreviewCat=fatcatPreviewCat;
+
 function afterSuccessfulEdit(data,kind,requestedDate){
   // 使用後端確認的新日期；不變更正式試算表 E1/L1。
   const editedDate=data.after?.date||requestedDate;
@@ -1301,12 +1376,16 @@ queueMobile.querySelector('summary').addEventListener('click',e=>e.preventDefaul
 $('prev').onclick=()=>navigate(-1);$('next').onclick=()=>navigate(1);
 displayName();render();setStatus('正在連線至正式班表…');
 loadOptions().catch(err=>{setStatus('正式姓名名單讀取失敗：'+err.message+'；稍後可重新整理頁面。','error');});
-if(!isInstalledApp()&&!localStorage.getItem('fatcat-install-help-v06'))setTimeout(()=>{if(!isInstalledApp())showGuide()},450);
+if(new URLSearchParams(location.search).has('previewCat')){
+  const previewId=Number(new URLSearchParams(location.search).get('previewCat'));
+  setTimeout(()=>fatcatPreviewCat(previewId),350);
+}
+if(!new URLSearchParams(location.search).has('previewCat')&&!isInstalledApp()&&!localStorage.getItem('fatcat-install-help-v06'))setTimeout(()=>{if(!new URLSearchParams(location.search).has('previewCat')&&!isInstalledApp())showGuide()},450);
 </script>
 <script>
 // V1.3-C: Web App installs & updates without caching API responses.
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=146',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=1410',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
 }
 </script>
 </body>

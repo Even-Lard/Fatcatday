@@ -1,6 +1,6 @@
 // 肥貓代請 V1.3-C：不攔截 Google API 的資料／提交，防止離線被當成成功。
-const STATIC_CACHE='fatcat-static-v1-4-9';
-const STATIC=['/assets/home-mascot.webp','/icons/icon-192-v131.png','/icons/icon-512-v131.png','/icons/apple-touch-icon-v131.png','/manifest.webmanifest'];
+const STATIC_CACHE='fatcat-static-v1-4-10';
+const STATIC=['/assets/home-mascot.webp','/icons/icon-192-v131.png','/icons/icon-512-v131.png','/icons/apple-touch-icon-v131.png','/manifest.webmanifest','/cats/catalog.js'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(STATIC_CACHE).then(c=>c.addAll(STATIC)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==STATIC_CACHE).map(k=>caches.delete(k)))),self.clients.claim()]));});
 self.addEventListener('fetch',event=>{

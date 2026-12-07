@@ -1,5 +1,5 @@
 {
-  "version": "1.4.9-C",
+  "version": "1.4.10-C",
   "released": "2026-12-07",
-  "purpose": "Reorder header caption above colleague greeting to avoid iOS top blur"
+  "purpose": "Extensible fatcat rarity effects with catalog configuration"
 }
