@@ -221,7 +221,7 @@ a{text-decoration:none}
 .gachaStage[data-rarity="legendary"] .gachaRarity{color:#956008;background:#fffbe9;border:1px solid #e8c36c;box-shadow:0 3px 12px #edb23c50}
 .gachaCatName{position:relative;z-index:2;font-weight:850;font-size:17px!important;color:#263e67;margin:7px 0 0!important}
 .gachaSpark{position:absolute;z-index:1;left:var(--sx);top:var(--sy);width:var(--ss);height:var(--ss);background:var(--sc);clip-path:polygon(50% 0,61% 38%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 38%);pointer-events:none;animation:gachaSparkle var(--sd) ease-in-out infinite;animation-delay:var(--delay)}
-@keyframes gachaRareEntrance{0%{opacity:0;transform:translateY(28px) scale(.36) rotate(-18deg);filter:blur(9px)}55%{opacity:1;transform:translateY(-13px) scale(1.1) rotate(6deg);filter:blur(0)}75%{transform:translateY(4px) scale(.97) rotate(-3deg)}100%{opacity:1;transform:none;filter:drop-shadow(0 9px 9px #283d6229)}}
+@keyframes gachaRareEntrance{0%{opacity:0;transform:translateY(28px) scale(.36) rotate(-18deg);filter:none}55%{opacity:1;transform:translateY(-13px) scale(1.1) rotate(6deg);filter:none}75%{transform:translateY(4px) scale(.97) rotate(-3deg)}100%{opacity:1;transform:none;filter:drop-shadow(0 9px 9px #283d6229)}}
 @keyframes gachaGlowPulse{0%,100%{transform:translate(-50%,-50%) scale(.93) rotate(0);opacity:.55}50%{transform:translate(-50%,-50%) scale(1.13) rotate(22deg);opacity:1}}
 @keyframes gachaSparkle{0%,100%{transform:scale(.4) rotate(0);opacity:0}40%{opacity:1}70%{transform:scale(1.35) rotate(120deg);opacity:.85}}
 @media(prefers-reduced-motion:reduce){.gachaStage .gachaCat,.gachaStage .gachaGlow,.gachaStage .gachaSpark{animation:none!important;filter:none!important}.gachaStage .gachaSpark{opacity:.8}}
@@ -332,6 +332,18 @@ header.top .brand #hello{order:1;margin:0;font-size:clamp(15px,2.7vw,22px);line-
  header.top .brand .brandCaption{font-size:11px;line-height:1.2;margin-bottom:3px}
  header.top .brand #hello{font-size:clamp(15px,4.3vw,19px)}
 }
+
+/* V1.4.11-C: non-disruptive update notice. Never navigate during forms. */
+#fatcatUpdateBanner{position:sticky;top:0;z-index:24;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#fff8de;color:#6a4b12;border-bottom:1px solid #e9d393;font-size:13px;font-weight:700}
+#fatcatUpdateBanner[hidden]{display:none!important}
+#fatcatApplyUpdate{border:1px solid #d3a73e;background:#fff;color:#6a4b12;border-radius:9px;padding:8px 10px;font-weight:700;min-width:0}
+/* No blur is ever applied to the rare cat artwork (not even for first frame). */
+.gachaStage .gachaCat{filter:none!important;-webkit-filter:none!important;image-rendering:auto;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform:translateZ(0)}
+.gachaStage[data-rarity="rare"] .gachaCat,.gachaStage[data-rarity="legendary"] .gachaCat{animation:gachaRareClear .65s cubic-bezier(.2,.88,.23,1.07) both}
+@keyframes gachaRareClear{0%{opacity:0;transform:translateY(24px) scale(.76)}70%{opacity:1;transform:translateY(-5px) scale(1.035)}100%{opacity:1;transform:translateY(0) scale(1)}}
+.gachaStage .gachaGlow{z-index:0;opacity:.35!important;filter:blur(10px)}
+.gachaStage .gachaSpark{opacity:.65;max-width:12px;max-height:12px}
+.gachaStage .gachaRarity{letter-spacing:.06em}
 </style>
 </head>
 <body>
@@ -426,7 +438,7 @@ header.top .brand #hello{order:1;margin:0;font-size:clamp(15px,2.7vw,22px);line-
   </div>
 </div>
 
-<script src="/cats/catalog.js?v=1410"></script>
+<script src="/cats/catalog.js?v=1411"></script>
 <script>
 // 肥貓代請 V0.7：正式表單名單與月曆／順位 API
 // 請求經由 Cloudflare Pages Function /api 代理，不直接跨網域請求 Google Script。
@@ -650,8 +662,33 @@ $('changeHistoryBtn').onclick=openChangeHistory;
 
 // 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
 // V1.4.6-C：手機主畫面即使未關閉，亦定期確認網站程式版本。
-const FATCAT_UI_VERSION='1.4.7-C';
-let fatcatVersionBusy=false;
+const FATCAT_UI_VERSION='1.4.11-C';
+let fatcatVersionBusy=false, fatcatAvailableVersion='', fatcatLastUpdatePrompt='';
+const fatcatUpdateBanner=document.createElement('div');
+fatcatUpdateBanner.id='fatcatUpdateBanner';
+fatcatUpdateBanner.hidden=true;
+fatcatUpdateBanner.setAttribute('role','status');
+fatcatUpdateBanner.innerHTML='<span>🐱 肥貓有新版可以更新</span> <button type="button" id="fatcatApplyUpdate">完成目前操作後更新</button>';
+const fatcatBannerAnchor=document.querySelector('header.top');
+if(fatcatBannerAnchor)fatcatBannerAnchor.insertAdjacentElement('afterend',fatcatUpdateBanner);
+const fatcatUpdateButton=document.getElementById('fatcatApplyUpdate');
+function fatcatHasActiveWork(){
+  return !!(document.getElementById('overlay')?.classList.contains('open') ||
+    (typeof submitBusy!=='undefined'&&submitBusy) ||
+    document.querySelector('input:focus,textarea:focus,select:focus'));
+}
+function fatcatApplyUpdate(){
+  if(fatcatHasActiveWork()){
+    // Never discard a partially entered leave or swap form.
+    alert('目前有正在進行的操作。請完成或關閉表單後再更新網站，已輸入的內容不會被強制清除。');
+    return false;
+  }
+  const next=new URL(location.href);
+  next.searchParams.set('_fatcat_v',fatcatAvailableVersion||FATCAT_UI_VERSION);
+  location.assign(next.toString());
+  return true;
+}
+fatcatUpdateButton.addEventListener('click',fatcatApplyUpdate);
 async function fatcatCheckUIVersion(){
   if(fatcatVersionBusy||!navigator.onLine)return false;
   fatcatVersionBusy=true;
@@ -660,11 +697,11 @@ async function fatcatCheckUIVersion(){
     if(!res.ok)return false;
     const info=await res.json();
     if(info&&typeof info.version==='string'&&info.version!==FATCAT_UI_VERSION){
-      // 保留相同網址；加入版本參數強制重新載入真正的 HTML/JS（非僅刷新班表）。
-      const next=new URL(location.href);next.searchParams.set('_fatcat_v',info.version);
-      location.replace(next.toString());
-      return true;
+      fatcatAvailableVersion=info.version;
+      fatcatUpdateBanner.hidden=false;
+      return true; // available; NOT automatic navigation
     }
+    fatcatAvailableVersion='';fatcatUpdateBanner.hidden=true;
   }catch(err){console.warn('版本檢查暫時失敗：',err.message)}
   finally{fatcatVersionBusy=false;}
   return false;
@@ -676,7 +713,7 @@ $('refreshBtn').onclick=async()=>{
   // 令舊請求的結果不能覆蓋手動刷新後的狀態。
   pendingRequest++;previewByMonth.clear();officialDashboard=null;
   try{
-    if(await fatcatCheckUIVersion())return;
+    await fatcatCheckUIVersion();
     await loadDashboard();
     if(cleanName())await loadChanges();
     if(!cleanName())await loadOptions();
@@ -1005,7 +1042,7 @@ async function submitLeaveOrSwap(payload,button){
 function fatcatAvailableCats(){
   const raw=Array.isArray(window.FATCAT_CATALOG)?window.FATCAT_CATALOG:[];
   // 在清單檔載入失敗時仍可抽舊版七隻貓，避免阻礙正常提交成功畫面。
-  const fallback=Array.from({length:7},(_,i)=>({id:i+1,name:'肥貓 '+(i+1),image:'/cats/fatcat_'+(i+1)+'.png',rarity:i>=5?'rare':'normal',weight:1}));
+  const fallback=Array.from({length:7},(_,i)=>({id:i+1,name:['橘貓','賓士貓','短腿貓','三花貓','派大星貓','蜘蛛貓','福利貓'][i],image:'/cats/fatcat_'+(i+1)+'.png',rarity:i>=5?'rare':'normal',weight:1}));
   const used=new Set();
   const valid=raw.filter(cat=>{
     if(!cat||!Number.isSafeInteger(cat.id)||cat.id<1||used.has(cat.id))return false;
@@ -1043,7 +1080,7 @@ function fatcatRenderGacha(cat,data,{preview=false}={}){
     }
   }
   const rarityTag=document.createElement('p');rarityTag.className='gachaRarity';
-  rarityTag.textContent=rarity==='legendary'?'✦ 傳說喵喵 ✦':rarity==='rare'?'✦ 稀有喵喵 ✦':'肥貓登場';
+  rarityTag.textContent='肥貓登場 · '+(cat.rank||({normal:'R',rare:'SR',legendary:'SSR'}[rarity]||'R'));
   stage.append(rarityTag);
   const img=new Image();img.className='gachaCat';img.alt=String(cat.name||'肥貓抽卡角色');
   img.src=cat.image;
@@ -1385,7 +1422,7 @@ if(!new URLSearchParams(location.search).has('previewCat')&&!isInstalledApp()&&!
 <script>
 // V1.3-C: Web App installs & updates without caching API responses.
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=1410',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js?v=1411',{updateViaCache:'none'}).catch(err=>console.warn('PWA service worker:',err)));
 }
 </script>
 </body>
