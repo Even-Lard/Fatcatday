@@ -775,7 +775,7 @@ $('changeHistoryBtn').onclick=openChangeHistory;
 
 // 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
 // V1.4.6-C：手機主畫面即使未關閉，亦定期確認網站程式版本。
-const FATCAT_UI_VERSION='1.4.17-C';
+const FATCAT_UI_VERSION='1.4.18-C';
 let fatcatVersionBusy=false, fatcatAvailableVersion='', fatcatUpdateNavigationStarted=false;
 const FATCAT_UPDATE_ATTEMPT_KEY='fatcat-update-attempt-v1417';
 const fatcatUpdateBanner=document.createElement('div');
@@ -1271,6 +1271,53 @@ function afterSuccessfulEdit(data,kind,requestedDate){
     loadChanges().catch(()=>{});
   },delay));
 }
+// V1.4.18-C: 特殊調假只在勾選時加入一個後台可解析的標記。
+// 一律剝離已知與未知的舊標記，避免修改假別後同時殘留兩種代碼。
+const SWAP_EXTRA_TYPES=[
+  {label:'一般請假',code:'請'},
+  {label:'停補',code:'補'},
+  {label:'超補',code:'超'},
+  {label:'月補',code:'★'},
+  {label:'請休',code:'休'},
+  {label:'身心',code:'❤'},
+  {label:'家庭照顧',code:'家'}
+];
+const SWAP_EXTRA_MARKER=/請隔壁假(?:【[^】]*】)?/g;
+function swapExtraSplitReason(raw){
+  const text=String(raw||'');
+  const matches=[...text.matchAll(/請隔壁假(?:【([^】]*)】)?/g)];
+  const code=matches.length?(matches[matches.length-1][1]||'請'):'';
+  const known=SWAP_EXTRA_TYPES.some(x=>x.code===code);
+  return {enabled:matches.length>0,code:known?code:'請',
+    reason:text.replace(SWAP_EXTRA_MARKER,'').replace(/[，,、；;\s]+$/g,'').trim(),
+    unknown:matches.length>0&&!known};
+}
+function makeSwapExtraLeave(reasonInput,originalReason=''){
+  const initial=swapExtraSplitReason(originalReason);
+  if(initial.enabled)reasonInput.value=initial.reason;
+  const block=document.createElement('div');block.className='swapExtraLeave';
+  block.style.cssText='margin:12px 0;padding:12px 14px;border:1px solid #d8dff1;border-radius:12px;background:#f8faff';
+  const label=document.createElement('label');label.style.cssText='display:flex;align-items:flex-start;gap:10px;font-weight:700;cursor:pointer';
+  const check=document.createElement('input');check.type='checkbox';check.checked=initial.enabled;
+  check.style.cssText='width:19px;height:19px;flex-shrink:0;margin-top:2px;accent-color:#6948d4';
+  const title=document.createElement('span');title.textContent='交換後，另外請對方的輪休日（特殊請法）';
+  label.append(check,title);block.append(label);
+  const extra=document.createElement('div');extra.style.cssText='margin:10px 0 0 28px';
+  const select=document.createElement('select');select.id='swapExtraLeaveType';
+  SWAP_EXTRA_TYPES.forEach(x=>select.add(new Option(`${x.label}（${x.code}）`,x.code)));
+  select.value=initial.code||'請';select.style.cssText='width:100%;max-width:100%;padding:10px;border:1px solid #cdd6ee;border-radius:9px;background:#fff;font:inherit';
+  const caption=document.createElement('p');caption.className='subtle';
+  caption.style.cssText='font-size:12px;line-height:1.6;margin:7px 0 0';
+  caption.textContent='勾選後自動在調假原因後加入「請隔壁假【代碼】」；未勾選就不加入，修改時取消勾選會移除舊標記。';
+  extra.append(select,caption);block.append(extra);
+  check.addEventListener('change',()=>{extra.hidden=!check.checked;});extra.hidden=!check.checked;
+  return {element:block,selected:()=>check.checked,compose:()=>{
+    const clean=swapExtraSplitReason(reasonInput.value).reason;
+    if(!clean)return '';
+    return check.checked?`${clean} 請隔壁假【${select.value}】`:clean;
+  }};
+}
+
 // 調假：選自己 O 日，再選同月份對方 O 日；原因必填。
 function openSwapMonth(name,y,m){
   modal('我要調假','');showBusy('正在讀取 '+m+' 月輪休…');
@@ -1290,6 +1337,7 @@ function openSwapMonth(name,y,m){
     c.append(makeLabeledInput('對方輪休日',theirDate));
     const reason=document.createElement('textarea');reason.id='swapReason';reason.rows=2;
     c.append(makeLabeledInput('調假原因',reason));
+    const extraLeave=makeSwapExtraLeave(reason);c.append(extraLeave.element);
     let lookupSerial=0;
     async function loadOther(){
       const seq=++lookupSerial;theirDate.replaceChildren();theirDate.add(new Option('讀取中…',''));
@@ -1306,11 +1354,14 @@ function openSwapMonth(name,y,m){
     currentSubmitToken=formToken();
     submit.disabled=!formSubmissionEnabled;
     submit.onclick=()=>{
-      if(!myDate.value||!theirDate.value||!reason.value.trim()){
+      const composed=extraLeave.compose();
+      if(!myDate.value||!theirDate.value||!composed){
         alert('請選擇雙方輪休日並填寫原因');return;
       }
+      if(composed.length>300){alert('調假原因與特殊請假標記合計不可超過 300 字');return;}
+      if(myDate.value===theirDate.value){alert('兩個輪休日不能是同一天');return;}
       submitLeaveOrSwap({action:'submitSwap',name,date:myDate.value,email:settings.email||'',
-        swapName:colleague.value,swapDate:theirDate.value,reason:reason.value.trim(),token:currentSubmitToken},submit);
+        swapName:colleague.value,swapDate:theirDate.value,reason:composed,token:currentSubmitToken},submit);
     };
     c.append(submit);
   }).catch(e=>{if(modalIsActive('我要調假',ticket))$('modalBody').textContent='讀取輪休失敗：'+e.message});
@@ -1503,13 +1554,26 @@ function showCEditSwap(record){
   c.append(makeLabeledInput('對方輪休日',other));
   const reason=document.createElement('textarea');reason.rows=3;reason.value=record.reason;
   c.append(makeLabeledInput('調假原因',reason));
+  const extraLeave=makeSwapExtraLeave(reason,record.reason);c.append(extraLeave.element);
+  const guide=document.createElement('p');guide.className='subtle';
+  guide.textContent='可換調假對象或兩個日期；新日期須符合後端輪休資格。若只修改原因／特殊請假假別，原日期不需重選。';
+  c.append(guide);
   const submit=document.createElement('button');submit.type='button';submit.className='bigSubmit';submit.textContent='儲存修改';c.append(submit);
   submit.onclick=async()=>{
+    const composed=extraLeave.compose();
+    const oldError=$('submitError');if(oldError)oldError.remove();
+    let validation='';
+    if(!date.value||!other.value||!target.value||!composed)validation='請填寫調假原因、兩個日期及調假對象';
+    else if(date.value===other.value)validation='兩個輪休日不能是同一天';
+    else if(date.value.slice(0,7)!==other.value.slice(0,7))validation='調假兩個日期必須在同一個月份';
+    else if(target.value===cleanName())validation='不能與自己調假';
+    else if(composed.length>300)validation='調假原因加上特殊請假標記後不得超過 300 字';
+    if(validation){alert(validation);return;}
     submit.disabled=true;submit.textContent='正在更新…';
     try{
       const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'editSwap',name:cleanName(),row:record.row,stamp:record.stamp,
-          date:date.value,swapDate:other.value,swapName:target.value,reason:reason.value.trim()})});
+          date:date.value,swapDate:other.value,swapName:target.value,reason:composed})});
       const data=await res.json();
       if(!res.ok||!data.success)throw new Error(data.error||'修改失敗');
       afterSuccessfulEdit(data,'editSwap',date.value);

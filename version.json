@@ -1,5 +1,5 @@
 {
-  "version": "1.4.17-C",
+  "version": "1.4.18-C",
   "released": "2026-12-07",
-  "purpose": "set gacha probabilities R 80%, SR 15%, SSR 5%; preserve existing features"
+  "purpose": "optional swap extra-leave selector, edit swap partner/date/reason and special leave codes"
 }
