@@ -298,6 +298,16 @@ header.top .mascot img{display:block;width:100%;height:100%;object-fit:cover;bor
     background:#162b4c!important;
   }
 }
+
+/* V1.4.9-C：不增加頂欄避讓高度，把識別副標題移到姓名上方。
+   若 iOS 仍在頂部畫出霧化過渡，優先覆蓋副標題而非同仁姓名。 */
+header.top .brand{display:flex;flex-direction:column;justify-content:center;min-width:0}
+header.top .brand .brandCaption{order:0;margin:0 0 3px;font-size:12px;line-height:1.25;white-space:normal;color:#d9e6f8!important}
+header.top .brand #hello{order:1;margin:0;font-size:clamp(15px,2.7vw,22px);line-height:1.22}
+@media(max-width:560px){
+ header.top .brand .brandCaption{font-size:11px;line-height:1.2;margin-bottom:3px}
+ header.top .brand #hello{font-size:clamp(15px,4.3vw,19px)}
+}
 </style>
 </head>
 <body>
@@ -305,8 +315,8 @@ header.top .mascot img{display:block;width:100%;height:100%;object-fit:cover;bor
   <div class="top-in">
     <div class="mascot" aria-label="肥貓吉祥物"><img src="/assets/home-mascot.webp" alt="揮爪的橘色消防肥貓" width="56" height="56"></div>
     <div class="brand">
+      <p class="brandCaption">大園分隊 · 肥貓代請</p>
       <h1 id="hello"><span class="helloName">肥貓同仁</span><span class="helloGreeting">您好！</span></h1>
-      <p>大園分隊 · 肥貓代請</p>
     </div>
     <div class="headerActions"><button class="refreshBtn" id="refreshBtn" type="button" aria-label="立即重新整理班表與通知" title="立即重新整理">⟳ <span>重新整理</span></button><button class="gear" id="settingsBtn">⚙ 設定</button></div>
   </div>

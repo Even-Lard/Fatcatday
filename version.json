@@ -1,5 +1,5 @@
 {
-  "version": "1.4.8-C",
+  "version": "1.4.9-C",
   "released": "2026-12-07",
-  "purpose": "iOS PWA non-edge-to-edge status bar / viewport test (方案 B)"
+  "purpose": "Reorder header caption above colleague greeting to avoid iOS top blur"
 }
