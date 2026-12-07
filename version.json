@@ -1,5 +1,5 @@
 {
-  "version": "1.4.14-C",
+  "version": "1.4.15-C",
   "released": "2026-12-07",
-  "purpose": "new 16:9 Patrick cat art; enhanced border-only SR/SSR effects"
+  "purpose": "fix rotating rectangle overflow and jumping horizontal scrollbar; fixed 5px luminous flowing rarity border"
 }
