@@ -775,7 +775,7 @@ $('changeHistoryBtn').onclick=openChangeHistory;
 
 // 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
 // V1.4.6-C：手機主畫面即使未關閉，亦定期確認網站程式版本。
-const FATCAT_UI_VERSION='1.4.18-C';
+const FATCAT_UI_VERSION='1.4.19-C';
 let fatcatVersionBusy=false, fatcatAvailableVersion='', fatcatUpdateNavigationStarted=false;
 const FATCAT_UPDATE_ATTEMPT_KEY='fatcat-update-attempt-v1417';
 const fatcatUpdateBanner=document.createElement('div');
@@ -1271,14 +1271,13 @@ function afterSuccessfulEdit(data,kind,requestedDate){
     loadChanges().catch(()=>{});
   },delay));
 }
-// V1.4.18-C: 特殊調假只在勾選時加入一個後台可解析的標記。
+// V1.4.19-C: 特殊調假只在勾選時加入一個後台可解析的標記。
 // 一律剝離已知與未知的舊標記，避免修改假別後同時殘留兩種代碼。
 const SWAP_EXTRA_TYPES=[
-  {label:'一般請假',code:'請'},
-  {label:'停補',code:'補'},
-  {label:'超補',code:'超'},
   {label:'月補',code:'★'},
   {label:'請休',code:'休'},
+  {label:'超補',code:'超'},
+  {label:'停補',code:'補'},
   {label:'身心',code:'❤'},
   {label:'家庭照顧',code:'家'}
 ];
@@ -1304,16 +1303,19 @@ function makeSwapExtraLeave(reasonInput,originalReason=''){
   label.append(check,title);block.append(label);
   const extra=document.createElement('div');extra.style.cssText='margin:10px 0 0 28px';
   const select=document.createElement('select');select.id='swapExtraLeaveType';
+  select.add(new Option('請選擇假別',''));
   SWAP_EXTRA_TYPES.forEach(x=>select.add(new Option(`${x.label}（${x.code}）`,x.code)));
-  select.value=initial.code||'請';select.style.cssText='width:100%;max-width:100%;padding:10px;border:1px solid #cdd6ee;border-radius:9px;background:#fff;font:inherit';
+  // 舊版「請」不在新版六種選項內：要求明確選擇，絕不默默改成月補。
+  select.value=initial.enabled&&SWAP_EXTRA_TYPES.some(x=>x.code===initial.code)?initial.code:'';
+  select.style.cssText='width:100%;max-width:100%;padding:10px;border:1px solid #cdd6ee;border-radius:9px;background:#fff;font:inherit';
   const caption=document.createElement('p');caption.className='subtle';
   caption.style.cssText='font-size:12px;line-height:1.6;margin:7px 0 0';
   caption.textContent='勾選後自動在調假原因後加入「請隔壁假【代碼】」；未勾選就不加入，修改時取消勾選會移除舊標記。';
   extra.append(select,caption);block.append(extra);
   check.addEventListener('change',()=>{extra.hidden=!check.checked;});extra.hidden=!check.checked;
-  return {element:block,selected:()=>check.checked,compose:()=>{
+  return {element:block,selected:()=>check.checked,valid:()=>!check.checked||!!select.value,compose:()=>{
     const clean=swapExtraSplitReason(reasonInput.value).reason;
-    if(!clean)return '';
+    if(!clean||check.checked&&!select.value)return '';
     return check.checked?`${clean} 請隔壁假【${select.value}】`:clean;
   }};
 }
@@ -1354,6 +1356,7 @@ function openSwapMonth(name,y,m){
     currentSubmitToken=formToken();
     submit.disabled=!formSubmissionEnabled;
     submit.onclick=()=>{
+      if(!extraLeave.valid()){alert('請先選擇特殊請假的六種假別之一');return;}
       const composed=extraLeave.compose();
       if(!myDate.value||!theirDate.value||!composed){
         alert('請選擇雙方輪休日並填寫原因');return;
@@ -1560,6 +1563,7 @@ function showCEditSwap(record){
   c.append(guide);
   const submit=document.createElement('button');submit.type='button';submit.className='bigSubmit';submit.textContent='儲存修改';c.append(submit);
   submit.onclick=async()=>{
+    if(!extraLeave.valid()){alert('請先選擇特殊請假的六種假別之一');return;}
     const composed=extraLeave.compose();
     const oldError=$('submitError');if(oldError)oldError.remove();
     let validation='';
