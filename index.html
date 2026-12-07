@@ -10,6 +10,7 @@
 <link rel="icon" type="image/png" href="/icons/favicon-v131.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>if(navigator.standalone===true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('fatcat-standalone');</script>
 <style>
 :root{
   color-scheme:light;
@@ -284,6 +285,16 @@ header.top .brand p{color:#d9e6f8!important}
 header.top .mascot{width:60px;height:60px;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:0;background:#203b69;box-shadow:none;border:1px solid #ffffff30;border-radius:15px}
 header.top .mascot img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 @media(max-width:560px){header.top{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:12px}header.top .mascot{width:52px;height:52px}}
+
+/* V1.4.7-C: iOS 26 主畫面 Web App 的頂部系統漸層可能蓋到內容。
+   將問候語與操作按鈕整組移至霧化區下方；不是把文字改白或套濾鏡。
+   Safari一般頁面、桌面瀏覽器不套用額外間距。 */
+@media (max-width: 560px){
+  html.fatcat-standalone header.top{
+    padding-top:calc(max(12px, env(safe-area-inset-top)) + 46px)!important;
+    background:#162b4c!important;
+  }
+}
 </style>
 </head>
 <body>
@@ -601,7 +612,7 @@ $('changeHistoryBtn').onclick=openChangeHistory;
 
 // 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
 // V1.4.6-C：手機主畫面即使未關閉，亦定期確認網站程式版本。
-const FATCAT_UI_VERSION='1.4.6-C';
+const FATCAT_UI_VERSION='1.4.7-C';
 let fatcatVersionBusy=false;
 async function fatcatCheckUIVersion(){
   if(fatcatVersionBusy||!navigator.onLine)return false;
