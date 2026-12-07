@@ -662,7 +662,7 @@ $('changeHistoryBtn').onclick=openChangeHistory;
 
 // 手動同步只清瀏覽器快取，讀取最新快照／順位／通知；不修改正式大表。
 // V1.4.6-C：手機主畫面即使未關閉，亦定期確認網站程式版本。
-const FATCAT_UI_VERSION='1.4.11-C';
+const FATCAT_UI_VERSION='1.4.12-C';
 let fatcatVersionBusy=false, fatcatAvailableVersion='', fatcatLastUpdatePrompt='';
 const fatcatUpdateBanner=document.createElement('div');
 fatcatUpdateBanner.id='fatcatUpdateBanner';
@@ -1080,7 +1080,7 @@ function fatcatRenderGacha(cat,data,{preview=false}={}){
     }
   }
   const rarityTag=document.createElement('p');rarityTag.className='gachaRarity';
-  rarityTag.textContent='肥貓登場 · '+(cat.rank||({normal:'R',rare:'SR',legendary:'SSR'}[rarity]||'R'));
+  rarityTag.textContent=cat.rank||({normal:'R',rare:'SR',legendary:'SSR'}[rarity]||'R');
   stage.append(rarityTag);
   const img=new Image();img.className='gachaCat';img.alt=String(cat.name||'肥貓抽卡角色');
   img.src=cat.image;
