@@ -1,5 +1,5 @@
-// 肥貓代請 V1.3-C：不攔截 Google API 的資料／提交，防止離線被當成成功。
-const STATIC_CACHE='fatcat-static-v1-4-19';
+// 肥貓代請 V1.5.0-C：只快取同站靜態資源，不快取 /api 提交及 /version.json。
+const STATIC_CACHE='fatcat-static-v1-5-0';
 const STATIC=['/assets/home-mascot.webp','/icons/icon-192-v131.png','/icons/icon-512-v131.png','/icons/apple-touch-icon-v131.png','/manifest.webmanifest','/cats/catalog.js','/cats/card_1.webp','/cats/card_2.webp','/cats/card_3.webp','/cats/card_4.webp','/cats/card_5.webp','/cats/card_6.webp','/cats/card_7.webp','/cats/card_8.webp','/cats/card_9.webp'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(STATIC_CACHE).then(c=>c.addAll(STATIC)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==STATIC_CACHE).map(k=>caches.delete(k)))),self.clients.claim()]));});

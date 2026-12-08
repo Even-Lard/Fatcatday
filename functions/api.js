@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: GET /api?action=options|dashboard|calendar|queue|previewMonth|updates|leaveCapacity&name=...
-// 此 API 僅代理唯讀 Google Apps Script；不接受寫入或提交請假。
+// GET 代理唯讀查詢；POST 代理提交與修改。Cloudflare 不直接保存假單。
 const GOOGLE_API = 'https://script.google.com/macros/s/AKfycbxilmJYAg0R5f6OaSHGpuIHSlxZq4V6LoxjD8e85JI6j8I6ByhFWP_ulZevi4tjZsWXWw/exec';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers});
@@ -7,7 +7,7 @@ export async function onRequestGet({request}){
   const url=new URL(request.url);
   const action=url.searchParams.get('action')||'options';
   const name=(url.searchParams.get('name')||'').trim();
-  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.0.5C',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves','updatesHistory','editHistory']});
+  if(action==='version')return reply({success:true,component:'fatcat-cloudflare-api',version:'1.5.0-C',supports:['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves','updatesHistory','editHistory']});
   if(!['options','calendar','queue','dashboard','previewMonth','updates','leaveCapacity','myLeaves','updatesHistory','editHistory'].includes(action)) return reply({success:false,error:'不支援的查詢'},400);
   if(action!=='options'&&(!name||name.length>50))return reply({success:false,error:'請提供正式姓名'},400);
   const upstream=new URL(GOOGLE_API);upstream.searchParams.set('action',action);
